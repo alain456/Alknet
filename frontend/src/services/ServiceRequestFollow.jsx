@@ -4,19 +4,39 @@ import providerService, { REQUEST_STATUS_LABELS } from './providerService';
 import RequestThread from './RequestThread';
 import { formatRequestWhen } from './requestUtils';
 
+const fieldClass = 'w-full border border-border rounded-lg px-3 py-2 bg-white';
+
+const emptyDetails = {
+  client_name: '',
+  client_email: '',
+  client_phone: '',
+  client_address: '',
+  message: '',
+};
+
 export default function ServiceRequestFollow({ authMode = false }) {
   const { token, id } = useParams();
   const [dossier, setDossier] = useState(null);
   const [error, setError] = useState('');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
+  const [details, setDetails] = useState(emptyDetails);
 
   const load = () => {
     const loader = authMode
       ? providerService.getMyRequest(id)
       : providerService.getPublicRequest(token);
     return loader
-      .then(setDossier)
+      .then((data) => {
+        setDossier(data);
+        setDetails({
+          client_name: data.client_name || '',
+          client_email: data.client_email || '',
+          client_phone: data.client_phone || '',
+          client_address: data.client_address || '',
+          message: data.message || '',
+        });
+      })
       .catch((err) => setError(err.message || 'Demande introuvable'));
   };
 
@@ -40,7 +60,32 @@ export default function ServiceRequestFollow({ authMode = false }) {
     }
   };
 
+  const saveDetails = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const data = authMode
+        ? await providerService.updateMyRequestDetails(id, details)
+        : await providerService.updatePublicRequestDetails(token, details);
+      setDossier(data);
+      setDetails({
+        client_name: data.client_name || '',
+        client_email: data.client_email || '',
+        client_phone: data.client_phone || '',
+        client_address: data.client_address || '',
+        message: data.message || '',
+      });
+    } catch (err) {
+      setError(err.message || 'Mise à jour impossible');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!dossier && !error) return <p className="text-ink-muted">Chargement…</p>;
+
+  const canEdit = Boolean(dossier?.can_edit_details);
 
   return (
     <div className={authMode ? 'space-y-4 max-w-3xl' : 'min-h-screen bg-surface'}>
@@ -69,22 +114,83 @@ export default function ServiceRequestFollow({ authMode = false }) {
               </div>
               <span className="text-xs font-semibold">{REQUEST_STATUS_LABELS[dossier.status] || dossier.status}</span>
             </div>
+            {canEdit && (
+              <p className="text-sm text-ink">
+                Le prestataire a refusé ce dossier ou demande des informations supplémentaires.
+                Mettez à jour vos coordonnées et votre besoin, puis renvoyez.
+              </p>
+            )}
             <RequestThread messages={dossier.messages} />
-            <form onSubmit={send} className="space-y-2">
-              <label className="block text-sm space-y-1">
-                <span className="font-medium text-ink">Votre message</span>
-                <textarea
-                  required
-                  rows={4}
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  className="w-full border border-border rounded-lg px-3 py-2 bg-white"
-                />
-              </label>
-              <button type="submit" disabled={busy} className="px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-40">
-                {busy ? 'Envoi…' : 'Envoyer'}
-              </button>
-            </form>
+            {canEdit ? (
+              <form onSubmit={saveDetails} className="space-y-3">
+                <label className="block text-sm space-y-1">
+                  <span className="font-medium text-ink">Nom et prénom *</span>
+                  <input
+                    required
+                    value={details.client_name}
+                    onChange={(e) => setDetails({ ...details, client_name: e.target.value })}
+                    className={fieldClass}
+                  />
+                </label>
+                <label className="block text-sm space-y-1">
+                  <span className="font-medium text-ink">E-mail *</span>
+                  <input
+                    required
+                    type="email"
+                    value={details.client_email}
+                    onChange={(e) => setDetails({ ...details, client_email: e.target.value })}
+                    className={fieldClass}
+                  />
+                </label>
+                <label className="block text-sm space-y-1">
+                  <span className="font-medium text-ink">Téléphone *</span>
+                  <input
+                    required
+                    value={details.client_phone}
+                    onChange={(e) => setDetails({ ...details, client_phone: e.target.value })}
+                    className={fieldClass}
+                  />
+                </label>
+                <label className="block text-sm space-y-1">
+                  <span className="font-medium text-ink">Adresse *</span>
+                  <input
+                    required
+                    value={details.client_address}
+                    onChange={(e) => setDetails({ ...details, client_address: e.target.value })}
+                    className={fieldClass}
+                  />
+                </label>
+                <label className="block text-sm space-y-1">
+                  <span className="font-medium text-ink">Votre besoin *</span>
+                  <textarea
+                    required
+                    rows={4}
+                    value={details.message}
+                    onChange={(e) => setDetails({ ...details, message: e.target.value })}
+                    className={fieldClass}
+                  />
+                </label>
+                <button type="submit" disabled={busy} className="px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-40">
+                  {busy ? 'Envoi…' : 'Mettre à jour et renvoyer'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={send} className="space-y-2">
+                <label className="block text-sm space-y-1">
+                  <span className="font-medium text-ink">Votre message</span>
+                  <textarea
+                    required
+                    rows={4}
+                    value={body}
+                    onChange={(e) => setBody(e.target.value)}
+                    className="w-full border border-border rounded-lg px-3 py-2 bg-white"
+                  />
+                </label>
+                <button type="submit" disabled={busy} className="px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-40">
+                  {busy ? 'Envoi…' : 'Envoyer'}
+                </button>
+              </form>
+            )}
           </section>
         )}
       </div>

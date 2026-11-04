@@ -316,6 +316,25 @@ export default function BusinessLayout() {
     return true;
   };
 
+  /** Filtre menus restaurant selon permissions */
+  const filterRestaurantNavForUser = (groups) => {
+    const isOwner = user?.role === ROLES.BUSINESS_OWNER;
+    const can = (code) => userHasPermission(user, code);
+    return groups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => {
+          if (item.ownerOnly) return isOwner;
+          if (item.hideForOwner && isOwner) return false;
+          if (item.alwaysShow) return true;
+          if (item.anyPerm?.length) return item.anyPerm.some((p) => can(p));
+          if (item.perm) return can(item.perm);
+          return true;
+        }),
+      }))
+      .filter((group) => group.items.length > 0);
+  };
+
   const hospitalNavGroups = [
     {
       title: "Vue d'ensemble",
@@ -537,26 +556,25 @@ export default function BusinessLayout() {
     {
       title: "Vue d'ensemble",
       items: [
-        { name: 'Tableau de bord', icon: LayoutDashboard, path: '/restaurant/dashboard' },
+        { name: 'Tableau de bord', icon: LayoutDashboard, path: '/restaurant/dashboard', alwaysShow: true, badgeKey: 'dashboardStats' },
       ],
     },
     {
       title: 'Établissement',
       items: [
-        { name: 'Mon établissement', icon: Store, path: '/restaurant/company' },
-        { name: 'Menu', icon: Utensils, path: '/restaurant/menu' },
-        { name: 'Réservations', icon: Calendar, path: '/restaurant/bookings' },
+        { name: 'Mon établissement', icon: Store, path: '/restaurant/company', perm: 'restaurant.company.view' },
+        { name: 'Menu', icon: Utensils, path: '/restaurant/menu', perm: 'restaurant.menu.view', badgeKey: 'menuItems' },
+        { name: 'Réservations', icon: Calendar, path: '/restaurant/bookings', perm: 'restaurant.reservations.view', badgeKey: 'reservationRequests' },
       ],
     },
     {
       title: 'Système',
       items: [
-        { name: 'Paramètres', icon: Settings, path: '/business/settings' },
-        { name: 'Abonnement', icon: Crown, path: '/business/subscription' },
-      ],
-    },
+        { name: 'Paramètres', icon: Settings, path: '/business/settings', perm: 'restaurant.company.update' },
+        { name: 'Abonnement', icon: Crown, path: '/restaurant/subscription', ownerOnly: true },
+      ]
+    }
   ];
-
   const commerceNavGroups = [
     {
       title: 'Principal',
@@ -706,7 +724,7 @@ export default function BusinessLayout() {
             : isHotel
               ? filterHotelNavForUser(hotelNavGroups)
               : isRestaurant
-                ? restaurantNavGroups
+              ? filterRestaurantNavForUser(restaurantNavGroups)
                 : isCommerce
                 ? commerceNavGroups
                 : isEducation

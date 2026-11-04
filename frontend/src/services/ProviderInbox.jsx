@@ -81,7 +81,7 @@ export default function ProviderInbox() {
       <h1 className="text-2xl font-bold text-ink">Demandes de contact</h1>
       {error && <p className="text-sm text-error">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        {['', 'NEW', 'IN_PROGRESS', 'REPLIED', 'CLOSED'].map((value) => (
+        {['', 'NEW', 'IN_PROGRESS', 'REPLIED', 'REFUSED', 'CLOSED'].map((value) => (
           <button
             key={value || 'all'}
             type="button"
@@ -243,22 +243,28 @@ export default function ProviderInbox() {
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">
-                {['IN_PROGRESS', 'REPLIED', 'CLOSED'].filter((next) => next !== detail.status).map((next) => (
+                {['IN_PROGRESS', 'REPLIED', 'REFUSED', 'CLOSED'].filter((next) => next !== detail.status).map((next) => (
                   <button
                     key={next}
                     type="button"
                     className="px-3 py-1.5 border border-border rounded-xl text-xs font-semibold"
                     onClick={async () => {
                       try {
-                        const data = await providerService.setRequestStatus(detail.id, next);
+                        const reason = next === 'REFUSED' ? reply.trim() : '';
+                        if (next === 'REFUSED' && !reason) {
+                          setError('Indiquez dans la réponse les informations à compléter ou le motif du refus.');
+                          return;
+                        }
+                        const data = await providerService.setRequestStatus(detail.id, next, reason);
                         setDetail(data);
+                        if (next === 'REFUSED') setReply('');
                         load();
                       } catch (err) {
                         setError(err.message || 'Mise à jour impossible');
                       }
                     }}
                   >
-                    {REQUEST_STATUS_LABELS[next]}
+                    {next === 'REFUSED' ? 'Refuser / demander des infos' : REQUEST_STATUS_LABELS[next]}
                   </button>
                 ))}
               </div>

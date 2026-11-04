@@ -2,12 +2,14 @@ export const REQUEST_STATUS_LABELS = {
   NEW: 'Nouvelle',
   IN_PROGRESS: 'En cours',
   REPLIED: 'Répondue',
+  REFUSED: 'Refusée',
   CLOSED: 'Clôturée',
 };
 
 export const REPLY_TEMPLATES = [
   'Nous avons bien reçu votre demande. Nous vous contactons pour confirmer le créneau.',
   'Pouvez-vous préciser le jour, l’heure et le nombre de personnes ?',
+  'Merci de compléter : adresse exacte, téléphone joignable et précisions sur le besoin.',
   'Nous pouvons intervenir. Merci de confirmer par téléphone ou WhatsApp.',
 ];
 

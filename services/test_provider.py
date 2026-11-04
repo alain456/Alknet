@@ -384,6 +384,99 @@ class ServiceProviderTests(TestCase):
         self.assertEqual(mine.status_code, 200)
         self.assertEqual(listing_rows(mine)[0]['id'], request_id)
 
+    def test_client_can_update_details_after_refusal(self):
+        created = self.client.post(
+            f'/api/v1/services/offers/{self.offer.id}/contact/',
+            {
+                'client_name': 'Aline N.',
+                'client_email': 'aline@client.bi',
+                'client_phone': '71000000',
+                'client_address': 'Rohero, Bujumbura',
+                'message': 'Besoin d’une garde le week-end.',
+            },
+            format='json',
+        )
+        self.assertEqual(created.status_code, 201)
+        request_id = created.data['id']
+        token = ContactRequest.objects.get(pk=request_id).public_token
+
+        blocked = self.client.patch(
+            f'/api/v1/services/requests/{token}/',
+            {'client_phone': '79999999', 'message': 'Complément trop tôt.'},
+            format='json',
+        )
+        self.assertEqual(blocked.status_code, 400)
+
+        self.client.force_authenticate(self.owner)
+        missing_reason = self.client.patch(
+            f'/api/v1/services/me/inbox/{request_id}/set_status/',
+            {'status': 'REFUSED'},
+            format='json',
+        )
+        self.assertEqual(missing_reason.status_code, 400)
+
+        refused = self.client.patch(
+            f'/api/v1/services/me/inbox/{request_id}/set_status/',
+            {
+                'status': 'REFUSED',
+                'message': 'Merci d’indiquer un téléphone WhatsApp et le nombre d’enfants.',
+            },
+            format='json',
+        )
+        self.assertEqual(refused.status_code, 200)
+        self.assertEqual(refused.data['status'], 'REFUSED')
+        self.assertTrue(refused.data['can_edit_details'])
+
+        self.client.force_authenticate(None)
+        public = self.client.get(f'/api/v1/services/requests/{token}/')
+        self.assertEqual(public.status_code, 200)
+        self.assertTrue(public.data['can_edit_details'])
+
+        updated = self.client.patch(
+            f'/api/v1/services/requests/{token}/',
+            {
+                'client_name': 'Aline Ndayishimiye',
+                'client_email': 'aline@client.bi',
+                'client_phone': '79999999',
+                'client_address': 'Kiriri, Bujumbura',
+                'message': 'Garde samedi, 2 enfants, WhatsApp 79999999.',
+            },
+            format='json',
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.data['status'], 'NEW')
+        self.assertFalse(updated.data['can_edit_details'])
+        self.assertEqual(updated.data['client_phone'], '79999999')
+        self.assertEqual(updated.data['client_address'], 'Kiriri, Bujumbura')
+        self.assertTrue(any('Dossier mis à jour' in item['body'] for item in updated.data['messages']))
+        self.assertTrue(any(item.subject.startswith('Dossier mis à jour') for item in mail.outbox))
+
+        customer = User.objects.create_user(
+            email='aline@client.bi', password='test-pass', role='CUSTOMER',
+        )
+        self.client.force_authenticate(self.owner)
+        refused_again = self.client.patch(
+            f'/api/v1/services/me/inbox/{request_id}/set_status/',
+            {'status': 'REFUSED', 'message': 'Précisez aussi l’heure d’arrivée.'},
+            format='json',
+        )
+        self.assertEqual(refused_again.status_code, 200)
+        self.client.force_authenticate(customer)
+        mine = self.client.patch(
+            f'/api/v1/services/me/requests/{request_id}/details/',
+            {
+                'client_name': 'Aline Ndayishimiye',
+                'client_email': 'aline@client.bi',
+                'client_phone': '78888888',
+                'client_address': 'Kiriri, Bujumbura',
+                'message': 'Arrivée à 8h, 2 enfants.',
+            },
+            format='json',
+        )
+        self.assertEqual(mine.status_code, 200)
+        self.assertEqual(mine.data['status'], 'NEW')
+        self.assertEqual(mine.data['client_phone'], '78888888')
+
     def test_merchant_cannot_patch_another_provider_offer(self):
         self.client.force_authenticate(self.other)
         response = self.client.patch(

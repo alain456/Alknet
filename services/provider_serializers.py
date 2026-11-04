@@ -529,6 +529,7 @@ class ContactRequestSerializer(serializers.ModelSerializer):
     service_title = serializers.CharField(source='service.title', read_only=True, default='')
     provider_name = serializers.SerializerMethodField()
     is_overdue = serializers.SerializerMethodField()
+    can_edit_details = serializers.SerializerMethodField()
     follow_url = serializers.SerializerMethodField()
 
     class Meta:
@@ -537,7 +538,7 @@ class ContactRequestSerializer(serializers.ModelSerializer):
             'id', 'reference', 'service', 'service_title', 'provider_name',
             'client_name', 'client_email', 'client_phone', 'client_address',
             'preferred_contact', 'message', 'status', 'is_overdue',
-            'follow_url', 'created_at',
+            'can_edit_details', 'follow_url', 'created_at',
         ]
         read_only_fields = ('id', 'reference', 'created_at')
 
@@ -551,6 +552,9 @@ class ContactRequestSerializer(serializers.ModelSerializer):
         if obj.status != 'NEW':
             return False
         return obj.created_at <= timezone.now() - timedelta(hours=24)
+
+    def get_can_edit_details(self, obj):
+        return obj.status == 'REFUSED'
 
     def get_follow_url(self, obj):
         base = (getattr(settings, 'FRONTEND_URL', None) or 'http://localhost:5173').rstrip('/')

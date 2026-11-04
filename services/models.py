@@ -186,6 +186,7 @@ class ContactRequest(models.Model):
         ('NEW', 'Nouvelle'),
         ('IN_PROGRESS', 'En cours'),
         ('REPLIED', 'Répondue'),
+        ('REFUSED', 'Refusée'),
         ('CLOSED', 'Clôturée'),
     )
     CONTACT_CHOICES = (

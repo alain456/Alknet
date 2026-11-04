@@ -22,7 +22,7 @@ export default function ClientRequests() {
       <h1 className="text-2xl font-bold text-ink">Mes demandes</h1>
       {error && <p className="text-sm text-error">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        {['', 'NEW', 'IN_PROGRESS', 'REPLIED', 'CLOSED'].map((value) => (
+        {['', 'NEW', 'IN_PROGRESS', 'REPLIED', 'REFUSED', 'CLOSED'].map((value) => (
           <button
             key={value || 'all'}
             type="button"

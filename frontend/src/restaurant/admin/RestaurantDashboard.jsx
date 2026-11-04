@@ -32,17 +32,30 @@ export default function RestaurantDashboard() {
 
   const recent = listOf(stats.recent);
 
+  // Compter les statuts pour les badges
+  const statusCounts = {
+    pending: 0,
+    confirmed: 0,
+    refused: 0,
+    cancelled: 0,
+  };
+  recent.forEach((row) => {
+    const status = row.status || 'PENDING';
+    if (status in statusCounts) statusCounts[status] += 1;
+  });
+
   return (
     <RestaurantPage
       title={stats.name || 'Espace restauration'}
-      subtitle="Menu, tables et demandes de réservation — sans le PMS hôtel."
+      subtitle="Menu, tables et demandes de réservation — gestion restaurant, café, bar, traiteur"
+      className="min-h-screen bg-white dark:bg-gray-900"
     >
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <Link to="/restaurant/bookings">
-          <StatCard label="Demandes en attente" value={stats.pending_bookings ?? 0} />
+          <StatCard label="Demandes en attente" value={statusCounts.pending} />
         </Link>
         <Link to="/restaurant/bookings">
-          <StatCard label="Confirmées (7 jours)" value={stats.upcoming_week ?? 0} />
+          <StatCard label="Confirmées (7 j)" value={statusCounts.confirmed} />
         </Link>
         <Link to="/restaurant/menu">
           <StatCard label="Plats au menu" value={stats.menu_items ?? 0} />
@@ -57,23 +70,26 @@ export default function RestaurantDashboard() {
           </Link>
         </div>
         {recent.length === 0 ? (
-          <Empty>Aucune réservation de table pour le moment.</Empty>
+          <Empty className="py-8 text-center">Aucune réservation de table pour le moment.</Empty>
         ) : (
-          <ul className="divide-y divide-border">
+          <div className="space-y-3">
             {recent.map((row) => (
-              <li key={row.id} className="py-3 flex flex-wrap items-baseline justify-between gap-2">
-                <div>
-                  <p className="font-bold text-ink">{row.guest_name}</p>
-                  <p className="text-xs text-ink-muted">
-                    {row.party_size} convives · {whenLabel(row.booked_for)}
-                  </p>
+              <div key={row.id} className="p-3 border rounded-lg hover:bg-amber-50 transition-colors">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium text-amber-600">{row.guest_name}</p>
+                    <p className="text-xs text-amber-300">Party de {row.party_size} convives</p>
+                  </div>
+                  <span className="text-xs font-bold {STATUS_BADGE_COLORS[row.status] || 'text-amber-400'}">
+                    {STATUS_LABEL[row.status] || row.status}
+                  </span>
                 </div>
-                <span className="text-xs font-bold text-ink-muted">
-                  {STATUS_LABEL[row.status] || row.status}
-                </span>
-              </li>
+                <p className="text-xs text-amber-300 mt-1">
+                  {whenLabel(row.booked_for)}
+                </p>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </Panel>
     </RestaurantPage>

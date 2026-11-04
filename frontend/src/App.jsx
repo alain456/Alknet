@@ -311,7 +311,7 @@ function App() {
             <Route path="/hospital" element={<BusinessLayout />}>
               <Route index element={<Navigate to="/hospital/dashboard" replace />} />
               <Route path="dashboard" element={<HospitalDashboard />} />
-              <Route path="profile" element={<Navigate to="/business/profile" replace />} />
+              <Route path="profile" element={<HospitalProfile />} />
               <Route path="subscription" element={<BusinessSubscriptionPage />} />
               <Route path="service-categories" element={<ManageServiceCategories />} />
               <Route path="services" element={<ManageServices />} />

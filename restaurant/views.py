@@ -1,4 +1,5 @@
 from datetime import timedelta
+from restaurant.notifications import notify_reservation_requested, notify_reservation_confirmed, notify_reservation_rejected
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -235,4 +236,6 @@ def public_book(request, venue_id):
         user=user,
         **ser.validated_data,
     )
+    # Envoi de l'email de demande de réservation
+    notify_reservation_requested(booking)
     return Response(TableBookingSerializer(booking).data, status=status.HTTP_201_CREATED)

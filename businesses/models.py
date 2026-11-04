@@ -55,6 +55,47 @@ class Business(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
+    reservation_request_email_message = models.TextField(
+        blank=True,
+        default=(
+            "Bonjour {guest_name},\n\n"
+            "Nous avons bien reçu votre demande de réservation chez {restaurant_name}.\n\n"
+            "Référence : {reference}\n\n"
+            "Date : {date}\n\n"
+            "Invités : {party_size}\n\n"
+            "L'établissement confirmera ou refusera votre demande après validation.\n\n"
+            "Vous recevrez un nouvel email dès qu'une décision sera prise.\n\n"
+            "— {restaurant_name} via Isoko Hub\n"
+        ),
+        help_text="Email envoyé à la réception d'une demande de réservation.",
+    )
+    reservation_confirm_email_message = models.TextField(
+        blank=True,
+        default=(
+            "Bonjour {guest_name},\n\n"
+            "Bonne nouvelle : votre réservation chez {restaurant_name} est confirmée.\n\n"
+            "Référence : {reference}\n\n"
+            "Date : {date}\n\n"
+            "Invités : {party_size}\n\n"
+            "Nous vous attendons !\n\n"
+            "— {restaurant_name} via Isoko Hub\n"
+        ),
+        help_text="Email envoyé lorsque la réservation est confirmée.",
+    )
+    reservation_reject_email_message = models.TextField(
+        blank=True,
+        default=(
+            "Bonjour {guest_name},\n\n"
+            "Votre demande de réservation chez {restaurant_name} n'a pas pu être acceptée.\n\n"
+            "Référence : {reference}\n\n"
+            "Date : {date}\n\n"
+            "Invités : {party_size}\n\n"
+            "Vous pouvez effectuer une nouvelle demande ou contacter l'établissement.\n\n"
+            "— {restaurant_name} via Isoko Hub\n"
+        ),
+        help_text="Email envoyé lorsque la réservation est refusée.",
+    )
+
     class Meta:
         verbose_name_plural = "Businesses"
 

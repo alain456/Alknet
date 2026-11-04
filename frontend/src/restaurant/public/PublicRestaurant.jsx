@@ -96,13 +96,13 @@ export default function PublicRestaurant() {
   if (!venue) return <p className="p-8 text-error">{err}</p>;
 
   return (
-    <div className="min-h-screen bg-surface text-ink">
+    <div className="min-h-screen bg-white text-ink">
       <header className="relative overflow-hidden min-h-[min(52vh,420px)] flex flex-col justify-end">
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse at 20% 10%, #EA8B33 0%, transparent 45%), linear-gradient(160deg, #132F45 0%, #153a75 55%, #4a1512 100%)',
+              'radial-gradient(ellipse at 20% 10%, #FBBF24 0%, transparent 45%), linear-gradient(160deg, #1e293b 0%, #0f172a 55%, #1e293b 100%)',
           }}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15" />
@@ -124,7 +124,7 @@ export default function PublicRestaurant() {
         </div>
       </header>
 
-      <nav className="sticky top-16 z-40 bg-surface/95 backdrop-blur border-b border-border">
+      <nav className="sticky top-16 z-40 bg-white/95 backdrop-blur border-b border-border">
         <div className="max-w-5xl mx-auto px-4 py-2 flex flex-wrap gap-2">
           {[
             { href: '#infos', label: 'Infos' },
@@ -133,11 +133,11 @@ export default function PublicRestaurant() {
             { href: `/restaurants/${id}/historique`, label: 'Historique', to: true },
           ].map((item) => (
             item.to ? (
-              <Link key={item.label} to={item.href} className="px-3 py-1.5 rounded-lg text-sm font-bold bg-surface text-ink inline-flex items-center gap-1">
+              <Link key={item.label} to={item.href} className="px-3 py-1.5 rounded-lg text-sm font-bold bg-white text-ink inline-flex items-center gap-1">
                 <History className="w-3.5 h-3.5" /> {item.label}
               </Link>
             ) : (
-              <a key={item.label} href={item.href} className="px-3 py-1.5 rounded-lg text-sm font-bold bg-surface text-ink">
+              <a key={item.label} href={item.href} className="px-3 py-1.5 rounded-lg text-sm font-bold bg-white text-ink">
                 {item.label}
               </a>
             )
@@ -197,7 +197,7 @@ export default function PublicRestaurant() {
 
         <Section id="reserver" title="Réserver une table" icon={Utensils}>
           {!venue.reservations_open ? (
-            <p className="text-sm text-ink-muted">Les réservations en ligne sont fermées pour le moment.</p>
+            <p className="text-sm text-ink-muted">Les réservations en ligne sont temporairement fermées. Veuillez nous contacter directement.</p>
           ) : (
             <form onSubmit={book} className="grid sm:grid-cols-2 gap-3">
               {err && <p className="sm:col-span-2 text-error text-sm">{err}</p>}
@@ -210,7 +210,7 @@ export default function PublicRestaurant() {
               <input className={fieldClass} type="time" required value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
               <textarea className={`sm:col-span-2 ${fieldClass}`} rows={3} placeholder="Note (anniversaire, terrasse…)" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
               <button type="submit" disabled={saving} className={btnPrimary}>
-                {saving ? 'Envoi…' : 'Demander une table'}
+                {saving ? 'Envoi…' : 'Réserver une table'}
               </button>
             </form>
           )}

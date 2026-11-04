@@ -57,9 +57,9 @@ const providerService = {
     invalidateApiCache('services/me/dashboard');
     return result;
   }),
-  setRequestStatus: (id, nextStatus) => api.patch(
+  setRequestStatus: (id, nextStatus, message) => api.patch(
     `services/me/inbox/${id}/set_status/`,
-    { status: nextStatus },
+    { status: nextStatus, ...(message ? { message } : {}) },
     { auth: true },
   ).then((data) => {
     invalidateApiCache('services/me/inbox');
@@ -73,8 +73,14 @@ const providerService = {
     { body },
     { auth: true },
   ),
+  updateMyRequestDetails: (id, data) => api.patch(
+    `services/me/requests/${id}/details/`,
+    data,
+    { auth: true },
+  ),
   getPublicRequest: (token) => api.get(`services/requests/${token}/`, { noCache: true }),
   replyPublicRequest: (token, body) => api.post(`services/requests/${token}/messages/`, { body }),
+  updatePublicRequestDetails: (token, data) => api.patch(`services/requests/${token}/`, data),
 };
 
 export default providerService;

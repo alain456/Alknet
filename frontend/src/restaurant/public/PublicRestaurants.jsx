@@ -39,7 +39,7 @@ export default function PublicRestaurants() {
   };
 
   return (
-    <div className="min-h-screen bg-surface text-ink">
+    <div className="min-h-screen bg-white text-ink">
       <div className="relative overflow-hidden min-h-[min(56vh,420px)] flex flex-col justify-end">
         <div
           className="absolute inset-0"
@@ -61,7 +61,7 @@ export default function PublicRestaurants() {
           </div>
           <form
             onSubmit={submit}
-            className="search-panel bg-surface rounded-2xl shadow-xl overflow-hidden"
+            className="search-panel bg-white rounded-2xl shadow-2xl overflow-hidden border border-border"
           >
             <div className="flex flex-col lg:flex-row lg:items-stretch divide-y lg:divide-y-0 lg:divide-x divide-accent/20">
               <label className="flex-1 min-w-0 px-4 py-3 flex items-start gap-2.5 cursor-text">
@@ -120,13 +120,20 @@ export default function PublicRestaurants() {
             <Link
               key={row.id}
               to={`/restaurants/${row.id}`}
-              className="bg-surface rounded-2xl p-4 hover:shadow-md transition space-y-2"
+              className="bg-white rounded-2xl p-5 hover:shadow-xl transition space-y-3"
             >
-              <p className="text-[11px] font-bold uppercase tracking-wide text-accent">
-                {row.venue_kind_label || 'Restaurant'}
-              </p>
-              <h2 className="text-lg font-extrabold text-ink">{row.trade_name || row.name}</h2>
-              {row.cuisine_type ? <p className="text-sm text-ink-muted">{row.cuisine_type}</p> : null}
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-amber-500 to-emerald-500 flex items-center justify-center">
+                  <Utensils className="w-6 h-6 text-white" />
+                </div>
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-accent">
+                    {row.venue_kind_label || 'Restaurant'}
+                  </p>
+                  <h2 className="font-semibold text-2xl">{row.trade_name || row.name}</h2>
+                  {row.cuisine_type ? <p className="text-sm text-amber-400">{row.cuisine_type}</p> : null}
+                </div>
+              </div>
               <p className="text-sm text-ink-muted flex items-start gap-1.5">
                 <MapPin className="w-4 h-4 text-accent shrink-0 mt-0.5" />
                 <span>{row.address || 'Adresse non renseignée'}</span>
