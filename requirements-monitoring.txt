@@ -1,0 +1,8 @@
+# Requirements pour le monitoring
+-r requirements.txt
+
+# Sentry pour le tracking d'erreurs
+sentry-sdk==2.20.0
+
+# Prometheus client pour les métriques
+prometheus-client==0.21.1

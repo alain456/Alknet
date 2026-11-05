@@ -132,14 +132,20 @@ class AuditLog(models.Model):
     user_role = models.CharField(max_length=50, blank=True, default='ANONYMOUS')
     action = models.CharField(max_length=100, db_index=True)
     resource = models.CharField(max_length=255, blank=True, default='')
-    ip_address = models.CharField(max_length=45, blank=True, null=True)
+    ip_address = models.CharField(max_length=45, blank=True, null=True, db_index=True)
     user_agent = models.TextField(blank=True, default='')
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='SUCCESS')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='SUCCESS', db_index=True)
     details = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 
     class Meta:
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', 'created_at']),
+            models.Index(fields=['action', 'status']),
+            models.Index(fields=['ip_address', 'created_at']),
+            models.Index(fields=['-created_at']),
+        ]
 
     def __str__(self):
         return f"[{self.created_at.strftime('%Y-%m-%d %H:%M:%S')}] {self.user_email} - {self.action} ({self.status})"

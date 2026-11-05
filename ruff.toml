@@ -1,0 +1,40 @@
+# Configuration Ruff (linting ultra-rapide)
+
+line-length = 100
+target-version = "py313"
+
+[lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # pyflakes
+    "I",      # isort
+    "B",      # flake8-bugbear
+    "C4",     # flake8-comprehensions
+    "UP",     # pyupgrade
+    "ARG",    # flake8-unused-arguments
+    "SIM",    # flake8-simplify
+    "TCH",    # flake8-type-checking
+]
+
+ignore = [
+    "E501",   # line too long (géré par black)
+    "B008",   # do not perform function calls in argument defaults
+    "C901",   # too complex
+    "ARG001", # unused function argument (accepté pour compatibility)
+    "ARG002", # unused method argument
+]
+
+[lint.per-file-ignores]
+"__init__.py" = ["F401"]
+"*/migrations/*" = ["E501"]
+"conftest.py" = ["ARG001"]
+
+[format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
+[lint.isort]
+known-first-party = ["accounts", "businesses", "hospital", "hotel", "education", "restaurant"]

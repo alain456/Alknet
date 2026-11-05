@@ -85,6 +85,8 @@ INSTALLED_APPS = [
     'rest_framework',
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
+    'django_celery_beat',
+    'django_celery_results',
     'accounts',
     'roles',
     'permissions',
@@ -279,9 +281,12 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': os.environ.get('THROTTLE_ANON', '120/min'),
         'user': os.environ.get('THROTTLE_USER', '600/min'),
-        'auth_login': '20/min',
+        'auth_login': '5/min',
         'education_public': '30/min',
         'services_public': os.environ.get('THROTTLE_SERVICES_PUBLIC', '30/min'),
+        'appointment_create': '20/hour',
+        'business_registration': '3/hour',
+        'burundipay': '10/min',
     },
     'EXCEPTION_HANDLER': 'config.exceptions.api_exception_handler',
 }
@@ -369,6 +374,78 @@ if not BURUNDIPAY_WEBHOOK_SECRET and not (DEBUG and BURUNDIPAY_STUB) and not _RU
 # Autorisé uniquement pendant la suite de tests — la production garde son refus.
 if _RUNNING_TESTS and BURUNDIPAY_STUB:
     os.environ.setdefault('BURUNDIPAY_ALLOW_STUB_IN_PROD', '1')
+
+# --- Monitoring (Sentry + Prometheus) ---
+SENTRY_DSN = os.environ.get('SENTRY_DSN', '').strip()
+SENTRY_ENVIRONMENT = os.environ.get('SENTRY_ENVIRONMENT', 'development' if DEBUG else 'production')
+
+if SENTRY_DSN:
+    import sentry_sdk
+    from sentry_sdk.integrations.django import DjangoIntegration
+    from sentry_sdk.integrations.celery import CeleryIntegration
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        environment=SENTRY_ENVIRONMENT,
+        integrations=[
+            DjangoIntegration(),
+            CeleryIntegration(),
+        ],
+        traces_sample_rate=0.1 if DEBUG else 0.05,  # 10% en dev, 5% en prod
+        profiles_sample_rate=0.1 if DEBUG else 0.05,
+        send_default_pii=False,  # Ne pas envoyer de données PII par défaut
+        before_send_transaction=lambda event, hint: None if DEBUG else event,
+    )
+
+# --- Cache Redis ---
+REDIS_HOST = os.environ.get('REDIS_HOST', 'redis' if not DEBUG else 'localhost')
+REDIS_PORT = os.environ.get('REDIS_PORT', '6379')
+REDIS_DB = os.environ.get('REDIS_DB', '0')
+
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'LOCATION': f'redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}',
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+        },
+        'KEY_PREFIX': 'isoko',
+        'TIMEOUT': 300,  # 5 minutes par défaut
+    }
+}
+
+# Fallback : use local cache si Redis non disponible
+if IS_TESTING:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        }
+    }
+
+# --- Celery Configuration ---
+CELERY_BROKER_URL = f'redis://{REDIS_HOST}:{REDIS_PORT}/1'
+CELERY_RESULT_BACKEND = 'django-db'
+
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_ACCEPT_CONTENT = ['json']
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_ENABLE_UTC = True
+
+# Celery Beat pour les tâches périodiques
+CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
+
+# Résultats des tâches
+CELERY_RESULT_EXTENDED = True
+
+# Tâches
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 30 * 60  # 30 minutes max par tâche
+CELERY_TASK_SOFT_TIME_LIMIT = 25 * 60  # Soft limit à 25 minutes
+
+# Workers
+CELERY_WORKER_PREFETCH_MULTIPLIER = 4
+CELERY_WORKER_MAX_TASKS_PER_CHILD = 1000
 
 # Allow large payloads (e.g. Base64 images)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10 MB
