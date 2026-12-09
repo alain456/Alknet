@@ -1,5 +1,5 @@
 from django.urls import path
-from .client_search import PublicSearchSuggestView, PublicSearchView
+from .client_search import PublicSearchSuggestView, PublicSearchView, PublicTrendingView
 from accounts.views import BusinessDataExportView
 from .inventory_views import InventoryCancelView, InventorySessionView, InventoryValidateView
 from .margin_views import MarginReportView
@@ -17,6 +17,7 @@ from .views import (
 )
 
 urlpatterns = [
+    path('trending/', PublicTrendingView.as_view(), name='public-trending-establishments'),
     path('search/suggest/', PublicSearchSuggestView.as_view(), name='public-search-suggest'),
     path('search/', PublicSearchView.as_view(), name='public-search'),
     path('register/', PublicBusinessRegistrationView.as_view(), name='business-register-public'),

@@ -90,6 +90,12 @@ Après connexion : `/dashboard/bookings` — liste et annulation des RDV.
 
 API : `POST /api/v1/hospital/appointments/` (accessible sans auth — crée un compte guest si besoin).
 
+## Module Hôtellerie — chambres publiques
+
+Chaque chambre physique peut avoir sa propre fiche client : le numéro de chambre est affiché publiquement, et sa description et ses photos peuvent être personnalisées dans **Hôtel → Chambres**. Les capacités et le tarif restent ceux du type de chambre associé; les photos et la description du type servent de valeurs de repli.
+
+Le parcours client affiche les chambres individuellement, avec une fiche détaillée sous `/hotels/:id/rooms/:roomId`. Le client choisit une chambre et des dates; la réservation en attente est liée à cette unité, puis l’hôtel confirme la demande. Les chambres réservées ne sont plus proposées pour ces dates.
+
 ## API centralisée (frontend)
 
 Tous les nouveaux appels doivent utiliser `frontend/src/shared/api.ts` :
@@ -138,3 +144,5 @@ Isoko_Hub/
 ├── frontend/          # React SPA
 └── config/            # Settings Django
 ```
+
+https://sunstonebeach.com/fr

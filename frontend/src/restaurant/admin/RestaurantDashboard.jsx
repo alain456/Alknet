@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import restaurantService, { listOf } from '../restaurantService';
 import { Empty, Panel, RestaurantPage, StatCard } from '../ui';
+import StatusBadge from '../../shared/components/StatusBadge';
 
 const STATUS_LABEL = {
   PENDING: 'En attente',
@@ -48,7 +49,7 @@ export default function RestaurantDashboard() {
     <RestaurantPage
       title={stats.name || 'Espace restauration'}
       subtitle="Menu, tables et demandes de réservation — gestion restaurant, café, bar, traiteur"
-      className="min-h-screen bg-white dark:bg-gray-900"
+      className="admin-dashboard-theme min-h-screen bg-white dark:bg-gray-900"
     >
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <Link to="/restaurant/bookings">
@@ -74,17 +75,15 @@ export default function RestaurantDashboard() {
         ) : (
           <div className="space-y-3">
             {recent.map((row) => (
-              <div key={row.id} className="p-3 border rounded-lg hover:bg-amber-50 transition-colors">
+              <div key={row.id} className="p-3 border rounded-lg hover:bg-primary/5 transition-colors">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="font-medium text-amber-600">{row.guest_name}</p>
-                    <p className="text-xs text-amber-300">Party de {row.party_size} convives</p>
+                    <p className="font-medium text-ink">{row.guest_name}</p>
+                    <p className="text-xs text-ink-muted">Party de {row.party_size} convives</p>
                   </div>
-                  <span className="text-xs font-bold {STATUS_BADGE_COLORS[row.status] || 'text-amber-400'}">
-                    {STATUS_LABEL[row.status] || row.status}
-                  </span>
+                  <StatusBadge status={row.status} label={STATUS_LABEL[row.status] || row.status} />
                 </div>
-                <p className="text-xs text-amber-300 mt-1">
+                <p className="text-xs text-ink-muted mt-1">
                   {whenLabel(row.booked_for)}
                 </p>
               </div>

@@ -138,7 +138,11 @@ class TableBookingViewSet(viewsets.ReadOnlyModelViewSet):
         booking.status = 'CONFIRMED'
         booking.manager_note = (request.data.get('manager_note') or booking.manager_note or '')[:2000]
         booking.save(update_fields=['status', 'manager_note', 'updated_at'])
-        return Response(TableBookingSerializer(booking).data)
+        email_result = notify_reservation_confirmed(booking)
+        return Response({
+            **TableBookingSerializer(booking).data,
+            'email_notification': email_result,
+        })
 
     @action(detail=True, methods=['post'])
     def refuse(self, request, pk=None):
@@ -148,7 +152,11 @@ class TableBookingViewSet(viewsets.ReadOnlyModelViewSet):
         booking.status = 'REFUSED'
         booking.manager_note = (request.data.get('manager_note') or '').strip() or booking.manager_note
         booking.save(update_fields=['status', 'manager_note', 'updated_at'])
-        return Response(TableBookingSerializer(booking).data)
+        email_result = notify_reservation_rejected(booking, reason=booking.manager_note)
+        return Response({
+            **TableBookingSerializer(booking).data,
+            'email_notification': email_result,
+        })
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
@@ -184,11 +192,25 @@ def public_venues(request):
             | Q(address__icontains=destination)
         )
     if kind in dict(RestaurantProfile.VENUE_KINDS):
+        if kind == 'CAFE':
+            fallback_kind = (
+                Q(primary_category__name__icontains='café')
+                | Q(primary_category__name__icontains='cafe')
+                | Q(primary_category__slug='cafe')
+            )
+        else:
+            category_text = {
+                'RESTAURANT': 'restaurant',
+                'BAR': 'bar',
+                'TRAITEUR': 'traiteur',
+            }.get(kind, '')
+            fallback_kind = (
+                Q(primary_category__name__icontains=category_text)
+                | Q(primary_category__slug=category_text)
+            )
         qs = qs.filter(
             Q(restaurant_profile__venue_kind=kind)
-            | Q(restaurant_profile__isnull=True, primary_category__name__icontains={
-                'RESTAURANT': 'restaurant', 'BAR': 'bar', 'CAFE': 'café', 'TRAITEUR': 'traiteur',
-            }.get(kind, kind))
+            | (Q(restaurant_profile__isnull=True) & fallback_kind)
         )
     rows = []
     for business in qs.order_by('name')[:80]:

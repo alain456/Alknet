@@ -2,7 +2,7 @@ from datetime import timedelta
 from urllib.parse import urlencode
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 from rest_framework.response import Response
@@ -147,19 +147,105 @@ class AdminDashboardStatsView(APIView):
         except Exception:
             pass
 
+        # Twelve full calendar buckets, including the current month.
+        chart_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        for months_back in range(11):
+            if chart_start.month == 1:
+                chart_start = chart_start.replace(year=chart_start.year - 1, month=12)
+            else:
+                chart_start = chart_start.replace(month=chart_start.month - 1)
+
         # Croissance entreprises — 12 derniers mois
-        twelve_months_ago = (now.replace(day=1) - timedelta(days=365)).replace(day=1)
         monthly_rows = (
-            businesses_qs.filter(created_at__gte=twelve_months_ago)
+            businesses_qs.filter(created_at__gte=chart_start)
             .annotate(month=TruncMonth('created_at'))
             .values('month')
             .annotate(count=Count('id'))
             .order_by('month')
         )
         by_month = {row['month'].strftime('%Y-%m'): row['count'] for row in monthly_rows if row['month']}
+
+        financial_by_month = {}
+        cursor = chart_start
+        for month_index in range(12):
+            month_key = cursor.strftime('%Y-%m')
+            financial_by_month[month_key] = {
+                'month': month_key,
+                'label': cursor.strftime('%b %Y'),
+                'sales_bif': 0.0,
+                'subscription_revenue_bif': 0.0,
+                'transactions': 0,
+                'subscriptions': 0,
+            }
+            if cursor.month == 12:
+                cursor = cursor.replace(year=cursor.year + 1, month=1)
+            else:
+                cursor = cursor.replace(month=cursor.month + 1)
+
+        try:
+            from orders.models import CashCollection, Order
+
+            collections = (
+                CashCollection.objects
+                .filter(collected_at__gte=chart_start, currency='BIF')
+                .annotate(month=TruncMonth('collected_at'))
+                .values('month', 'status')
+                .annotate(total=Sum('amount'), count=Count('id'))
+            )
+            for row in collections:
+                if not row['month']:
+                    continue
+                month = financial_by_month.get(row['month'].strftime('%Y-%m'))
+                if month:
+                    sign = -1 if row['status'] == 'REFUNDED' else 1
+                    month['sales_bif'] += sign * float(row['total'] or 0)
+                    if sign > 0:
+                        month['transactions'] += row['count']
+
+            commerce_sales = (
+                Order.objects
+                .filter(payment_status='PAID', currency='BIF', paid_at__gte=chart_start, paid_at__lte=now)
+                .annotate(month=TruncMonth('paid_at'))
+                .values('month')
+                .annotate(total=Sum('total_amount'), count=Count('id'))
+            )
+            for row in commerce_sales:
+                if not row['month']:
+                    continue
+                month = financial_by_month.get(row['month'].strftime('%Y-%m'))
+                if month:
+                    month['sales_bif'] += float(row['total'] or 0)
+                    month['transactions'] += row['count']
+        except Exception:
+            pass
+
+        try:
+            from businesses.models import SubscriptionPayment
+
+            subscription_payments = (
+                SubscriptionPayment.objects
+                .filter(status='SUCCESS', currency='BIF', paid_at__gte=chart_start, paid_at__lte=now)
+                .annotate(month=TruncMonth('paid_at'))
+                .values('month')
+                .annotate(total=Sum('amount_bif'), count=Count('id'))
+            )
+            for row in subscription_payments:
+                if not row['month']:
+                    continue
+                month = financial_by_month.get(row['month'].strftime('%Y-%m'))
+                if month:
+                    month['subscription_revenue_bif'] += float(row['total'] or 0)
+                    month['subscriptions'] += row['count']
+        except Exception:
+            pass
+
+        for month in financial_by_month.values():
+            month['sales_bif'] = round(month['sales_bif'], 2)
+            month['subscription_revenue_bif'] = round(month['subscription_revenue_bif'], 2)
+
         growth = []
-        cursor = twelve_months_ago
-        for _ in range(12):
+        cursor = chart_start
+        for month_index in range(12):
             key = cursor.strftime('%Y-%m')
             label = cursor.strftime('%b %Y')
             growth.append({'month': key, 'label': label, 'count': by_month.get(key, 0)})
@@ -260,6 +346,9 @@ class AdminDashboardStatsView(APIView):
                 'wholesale_orders_month': wholesale_orders_month,
                 'activity_week': 0,
                 'active_subscriptions': active_subscriptions,
+                'sales_collected_month_bif': financial_by_month[now.strftime('%Y-%m')]['sales_bif'],
+                'subscription_revenue_month_bif': financial_by_month[now.strftime('%Y-%m')]['subscription_revenue_bif'],
+                'paid_transactions_month': financial_by_month[now.strftime('%Y-%m')]['transactions'],
             },
             'queue': {
                 'pending_businesses': pending_businesses,
@@ -270,6 +359,7 @@ class AdminDashboardStatsView(APIView):
             },
             'growth_businesses': growth,
             'growth_max': max_growth,
+            'financial_months': list(financial_by_month.values()),
             'acquisition': acquisition,
             'recent_activity': recent_activity,
             'recent_businesses': recent_businesses,

@@ -8,9 +8,11 @@ import { api } from '../shared/api';
 import educationService from './educationService';
 import SchoolSectionsEditor from './SchoolSectionsEditor';
 import SchoolEcofoClassesEditor from './SchoolEcofoClassesEditor';
+import SchoolRegimesManager from './SchoolRegimesManager';
 import { EDUCATION_ENUM_FALLBACK, loadEducationEnums } from './educationEnums';
 import { readImageAsDataUrl } from '../shared/components/BusinessRegistrationForm';
 import MerchantAccountCard from '../business/MerchantAccountCard';
+import StatusBadge from '../shared/components/StatusBadge';
 
 const inputClass = 'w-full px-3 py-2 text-sm bg-surface border-2 border-accent rounded-xl text-ink outline-none focus:border-alert';
 const actionBtn = 'inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-accent text-ink hover:opacity-95 disabled:opacity-50';
@@ -73,7 +75,6 @@ export default function EducationDashboard() {
         year_deliberation: p.year_deliberation || '',
         has_scholarships: !!p.has_scholarships,
         has_boarding: !!p.has_boarding,
-        boarding_regime: p.boarding_regime || (p.has_boarding ? 'INTERNAT' : ''),
         has_campus: !!p.has_campus,
         has_evening_courses: !!p.has_evening_courses,
         has_distance_learning: !!p.has_distance_learning,
@@ -247,23 +248,24 @@ export default function EducationDashboard() {
   const todayLabel = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const queuePath = '/education/dashboard/admissions';
   const statCards = [
-    { label: 'En attente', value: String(waiting.length), hint: isUniversity ? 'Candidats à instruire' : 'Dossiers à instruire', tone: 'bg-[#FFF4EA]' },
-    { label: 'Acceptés', value: String(accepted.length), hint: 'Inscriptions confirmées ou acceptées', tone: 'bg-[#E7F0F4]' },
+    { label: 'En attente', value: String(waiting.length), hint: isUniversity ? 'Candidats à instruire' : 'Dossiers à instruire', tone: 'bg-amber-50' },
+    { label: 'Acceptés', value: String(accepted.length), hint: 'Inscriptions confirmées ou acceptées', tone: 'bg-emerald-50' },
     { label: 'Inscriptions ouvertes', value: String(openCampaigns.length), hint: isUniversity ? `${programCount} programme${programCount > 1 ? 's' : ''}` : (tracks.join(' · ') || 'Parcours non indiqué'), tone: 'bg-white' },
-    { label: 'Paiements en attente', value: String(unpaid), hint: paid ? `${paid} déjà payé${paid > 1 ? 's' : ''}` : 'Aucun paiement confirmé', tone: 'bg-white' },
+    { label: 'Paiements en attente', value: String(unpaid), hint: paid ? `${paid} déjà payé${paid > 1 ? 's' : ''}` : 'Aucun paiement confirmé', tone: 'bg-amber-50' },
   ];
 
   return (
-    <div className="space-y-6 pb-10 text-ink">
+    <div className="admin-dashboard-theme space-y-6 pb-10 text-ink">
       {showOverview && !schoolFiche && (
         <section className="space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div>
               <p className="text-sm text-ink-muted capitalize">{todayLabel}</p>
               <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-ink">{profile?.business_name || 'Tableau de bord'}</h1>
-              <p className="mt-1 text-sm text-ink-muted">
-                {isUniversity ? 'Université' : 'École'} · {statusLabel}
-              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+                <span>{isUniversity ? 'Université' : 'École'}</span>
+                <StatusBadge status={status} label={statusLabel} />
+              </div>
               {profile?.moderation_note && status === 'REJECTED' && (
                 <p className="mt-2 text-sm font-medium text-alert">Motif du rejet : {profile.moderation_note}</p>
               )}
@@ -331,7 +333,7 @@ export default function EducationDashboard() {
                           <td className="py-2.5 pr-3 font-bold text-ink">{row.student_name || 'Dossier'}</td>
                           <td className="py-2.5 pr-3 text-ink-muted">{row.program_title || row.track_label || '—'}</td>
                           <td className="py-2.5 pr-3 text-ink-muted">{row.academic_year || '—'}</td>
-                          <td className="py-2.5 text-ink">{row.payment_status === 'PAID' ? 'Payé' : row.payment_status === 'WAIVED' ? 'Gratuit' : 'À suivre'}</td>
+                          <td className="py-2.5"><StatusBadge status={row.payment_status} label={row.payment_status === 'PAID' ? 'Payé' : row.payment_status === 'WAIVED' ? 'Gratuit' : 'À suivre'} /></td>
                         </tr>
                       ))}
                     </tbody>
@@ -378,9 +380,7 @@ export default function EducationDashboard() {
             Tableau de bord
           </h1>
           <p className="text-ink-muted text-sm mt-1">{profile?.business_name}</p>
-          <p className="mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-lg text-xs font-bold bg-white border border-border text-ink">
-            {statusLabel}
-          </p>
+          <div className="mt-2"><StatusBadge status={status} label={statusLabel} /></div>
           {profile?.moderation_note && status === 'REJECTED' && (
             <p className="mt-3 text-sm text-alert font-medium">
               Motif du rejet : {profile.moderation_note}
@@ -417,6 +417,7 @@ export default function EducationDashboard() {
         <MerchantAccountCard hint="Ce compte reçoit les frais d’inscription. Il est distinct de l’abonnement Isoko Hub." />
       )}
       {( !isSchool || schoolFiche) && (
+      <>
       <form onSubmit={saveProfile} className={`space-y-5 p-5 sm:p-6 rounded-2xl bg-white dark:bg-gray-900 shadow-sm ${isSchool ? 'ring-1 ring-border' : 'border-2 border-accent'}`}>
         <div>
           <h2 className="font-extrabold text-ink text-lg">{isSchool ? 'Mon école' : 'Fiche de l’établissement'}</h2>
@@ -659,32 +660,6 @@ export default function EducationDashboard() {
           </div>
         </div>
 
-        {profile?.business_detail?.category_slug === 'ecole' && (
-        <div className="space-y-2">
-          <p className="text-sm font-bold text-ink">Régime de l&apos;école</p>
-          <p className="text-xs text-ink-muted">Indiquez si les élèves sont internes, externes, les deux, ou si ce n&apos;est pas le cas.</p>
-          <label className="flex items-start gap-2 text-sm text-ink">
-            <input type="radio" name="boarding_regime" className="mt-1" checked={!form.boarding_regime} onChange={() => setField('boarding_regime', '')} />
-            <span><span className="font-semibold">Non précisé</span> — l&apos;école n&apos;a pas ce régime, ou ne l&apos;a pas encore indiqué.</span>
-          </label>
-          {(enums.boarding_regimes || EDUCATION_ENUM_FALLBACK.boarding_regimes || []).map((item) => (
-            <label key={item.value} className="flex items-start gap-2 text-sm text-ink">
-              <input
-                type="radio"
-                name="boarding_regime"
-                className="mt-1"
-                checked={form.boarding_regime === item.value}
-                onChange={() => setField('boarding_regime', item.value)}
-              />
-              <span>
-                <span className="font-semibold">{item.label.split(' — ')[0]}</span>
-                {item.label.includes(' — ') ? ` — ${item.label.split(' — ').slice(1).join(' — ')}` : ''}
-              </span>
-            </label>
-          ))}
-        </div>
-        )}
-
         {!isSchool && !isUniversity && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {(enums.particularities || []).map((tag) => (
@@ -753,6 +728,8 @@ export default function EducationDashboard() {
           Enregistrer la fiche
         </button>
       </form>
+      {isSchool && <SchoolRegimesManager />}
+      </>
       )}
 
     </div>

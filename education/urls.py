@@ -6,6 +6,7 @@ from .views import (
     EducationDistanceView,
     EducationProfileViewSet,
     EducationProgramViewSet,
+    SchoolRegimeViewSet,
     EducationUnitViewSet,
 )
 from .enrollment_views import (
@@ -18,6 +19,7 @@ from .enrollment_views import (
 router = DefaultRouter()
 router.register(r'profiles', EducationProfileViewSet, basename='education-profile')
 router.register(r'units', EducationUnitViewSet, basename='education-unit')
+router.register(r'regimes', SchoolRegimeViewSet, basename='education-school-regime')
 router.register(r'programs', EducationProgramViewSet, basename='education-program')
 router.register(r'campaigns', AdmissionCampaignViewSet, basename='education-campaign')
 router.register(r'applications', EnrollmentApplicationViewSet, basename='education-application')

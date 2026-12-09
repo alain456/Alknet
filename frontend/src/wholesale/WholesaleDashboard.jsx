@@ -5,10 +5,11 @@ import {
   AlertTriangle, CheckCircle2, XCircle, Plus,
 } from 'lucide-react';
 import wholesaleService, { ORDER_STATUS_LABELS } from './wholesaleService';
+import StatusBadge from '../shared/components/StatusBadge';
 
 const money = (n) => `${Number(n || 0).toLocaleString('fr-BI')} BIF`;
 
-export default function WholesaleDashboard({ clientMode = false }) {
+export default function WholesaleDashboard() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -27,7 +28,7 @@ export default function WholesaleDashboard({ clientMode = false }) {
   if (data.role === 'CLIENT') {
     return (
       <div className="space-y-6">
-        <div className="bg-gradient-to-r from-primary to-secondary p-6 rounded-2xl text-white shadow-lg">
+        <div className="bg-linear-to-r from-primary to-secondary p-6 rounded-2xl text-white shadow-lg">
           <h1 className="text-2xl font-bold">Tableau de bord — {data.business_name}</h1>
           <p className="text-green-100 text-sm mt-1">Suivi de vos commandes d&apos;approvisionnement</p>
         </div>
@@ -46,14 +47,14 @@ export default function WholesaleDashboard({ clientMode = false }) {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-gradient-to-r from-primary to-secondary p-6 rounded-2xl text-white shadow-lg">
+    <div className="admin-dashboard-theme space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-linear-to-r from-primary to-secondary p-6 rounded-2xl text-white shadow-lg">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-green-100 text-xs font-semibold mb-2">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-white/75 text-xs font-semibold mb-2">
             <LayoutDashboard className="w-3.5 h-3.5 text-accent" /> Pharmacie de gros
           </div>
           <h1 className="text-2xl font-bold">Tableau de bord</h1>
-          <p className="text-green-100 text-sm mt-1">{data.business_name}</p>
+          <p className="text-white/80 text-sm mt-1">{data.business_name}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link to="/wholesale-pharmacy/catalog" className="inline-flex items-center gap-1 px-3 py-2 bg-accent hover:bg-yellow-400 text-ink rounded-xl text-sm font-bold">
@@ -126,8 +127,9 @@ function RecentOrders({ orders, base }) {
               <Link to={`${base}/${o.id}`} className="flex justify-between gap-3 text-sm hover:bg-paper rounded-lg px-2 py-2">
                 <div>
                   <div className="font-semibold text-primary">{o.reference || '—'}</div>
-                  <div className="text-xs text-ink-muted">
-                    {o.buyer_label || o.client_business_name || o.buyer_name || 'Client'} · {ORDER_STATUS_LABELS[o.status] || o.status}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                    <span>{o.buyer_label || o.client_business_name || o.buyer_name || 'Client'}</span>
+                    <StatusBadge status={o.status} label={ORDER_STATUS_LABELS[o.status] || o.status} />
                   </div>
                 </div>
                 <div className="font-bold text-ink whitespace-nowrap">{money(o.total_amount)}</div>

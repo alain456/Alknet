@@ -5,7 +5,7 @@ django
 django-celery-beat
 django-celery-results
 django-cors-headers
-django-redis
+django-redis==5.4.0
 djangorestframework
 djangorestframework-simplejwt
 et-xmlfile
@@ -19,7 +19,7 @@ psycopg
 psycopg-binary
 pyjwt
 python-dotenv
-redis
+redis==5.0.1
 reportlab
 sentry-sdk
 sqlparse

@@ -615,6 +615,7 @@ class HotelPublicBookAndTenantTests(TestCase):
             f'/api/v1/hotel/public/hotels/{self.hotel.id}/book/',
             {
                 'room_type': str(self.room_type.id),
+                'room': str(self.room.id),
                 'check_in_date': str(ci),
                 'check_out_date': str(co),
                 'first_name': 'Alice',
@@ -628,13 +629,52 @@ class HotelPublicBookAndTenantTests(TestCase):
         )
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(r.data.get('status') or r.data.get('reservation', {}).get('status'), 'PENDING')
+        reservation = Reservation.objects.get(reference=r.data['reference'])
+        self.assertEqual(reservation.room_id, self.room.id)
+
+    def test_public_hotel_detail_exposes_individual_room_listing(self):
+        self.room.description = 'Chambre avec vue sur le lac.'
+        self.room.photos = ['https://example.test/room-201.jpg']
+        self.room.save(update_fields=['description', 'photos'])
+
+        response = self.client.get(f'/api/v1/hotel/public/hotels/{self.hotel.id}/')
+
+        self.assertEqual(response.status_code, 200, response.content)
+        room_data = response.data['rooms'][0]
+        self.assertEqual(room_data['id'], str(self.room.id))
+        self.assertEqual(room_data['number'], '201')
+        self.assertEqual(room_data['description'], 'Chambre avec vue sur le lac.')
+        self.assertEqual(room_data['photos'], ['https://example.test/room-201.jpg'])
+        self.assertEqual(room_data['capacity_adults'], 2)
+        self.assertNotIn('housekeeping_status', room_data)
+
+        room_detail = self.client.get(
+            f'/api/v1/hotel/public/hotels/{self.hotel.id}/rooms/{self.room.id}/',
+        )
+        self.assertEqual(room_detail.status_code, 200, room_detail.content)
+        self.assertEqual(room_detail.data['room']['photos'], ['https://example.test/room-201.jpg'])
+        self.assertEqual(room_detail.data['hotel']['id'], str(self.hotel.id))
+
+        check_in = date.today() + timedelta(days=2)
+        check_out = check_in + timedelta(days=1)
+        availability = self.client.get(
+            f'/api/v1/hotel/public/hotels/{self.hotel.id}/availability/',
+            {
+                'room_type': str(self.room_type.id),
+                'check_in': str(check_in),
+                'check_out': str(check_out),
+            },
+        )
+        self.assertEqual(availability.status_code, 200, availability.content)
+        self.assertEqual(availability.data['available_count'], 1)
+        self.assertEqual(availability.data['rooms'][0]['number'], self.room.number)
 
     def test_double_booking_blocked(self):
         from hotel.services import available_rooms
         ci = date.today() + timedelta(days=5)
         co = ci + timedelta(days=2)
         # Première réservation consomme la seule chambre
-        self.client.post(
+        first = self.client.post(
             f'/api/v1/hotel/public/hotels/{self.hotel.id}/book/',
             {
                 'room_type': str(self.room_type.id),
@@ -647,11 +687,10 @@ class HotelPublicBookAndTenantTests(TestCase):
             },
             format='json',
         )
-        # Assign room to block availability like confirmed occupancy
+        self.assertEqual(first.status_code, 201, first.content)
         res = Reservation.objects.filter(hotel=self.hotel).latest('created_at')
-        res.room = self.room
-        res.status = 'CONFIRMED'
-        res.save(update_fields=['room', 'status'])
+        self.assertEqual(res.status, 'PENDING')
+        self.assertEqual(res.room_id, self.room.id)
         free = available_rooms(self.hotel, self.room_type.id, ci, co)
         self.assertEqual(list(free), [])
         r2 = self.client.post(

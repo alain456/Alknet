@@ -67,7 +67,13 @@ export default function EducationDirectory() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await educationService.listEstablishments({ category: type, q, province, commune, track });
+      const data = await educationService.listEstablishments({
+        category: type,
+        q,
+        province,
+        commune,
+        track,
+      });
       setRows(Array.isArray(data) ? data : (data?.results || []));
       setError('');
     } catch (e) {
@@ -242,7 +248,9 @@ export default function EducationDirectory() {
                           row.offers_post_fondamental && 'Post-fondamental',
                         ].filter(Boolean).join(' · ')}`
                         : 'Parcours pas encore indiqué par l’école.'}
-                      {row.boarding_regime_label ? ` · ${row.boarding_regime_label}` : ''}
+                      {(row.school_regimes || []).length
+                        ? ` · Régimes : ${row.school_regimes.map((regime) => regime.name).join(', ')}`
+                        : ''}
                     </p>
                   )}
                   <h2 className="mt-1 text-xl font-bold text-ink">

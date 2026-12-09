@@ -357,6 +357,29 @@
   --radius-lg: 18px;
 }
 
+.admin-dashboard-theme {
+  --color-primary: #6842B1;
+  --color-primary-50: #F7F4FC;
+  --color-primary-100: #EEE7FA;
+  --color-primary-200: #DCCCF4;
+  --color-primary-300: #C5A9EA;
+  --color-primary-400: #A681D8;
+  --color-primary-500: #8460C2;
+  --color-primary-600: #6842B1;
+  --color-primary-700: #573794;
+  --color-primary-800: #472F76;
+  --color-primary-900: #342451;
+  --color-primary-950: #251A3C;
+  --color-secondary: #4F367F;
+  --color-accent: #DCCCF4;
+  --color-action: #6842B1;
+  --color-success: #147D68;
+  --color-warning: #9A5A10;
+  --color-error: #B42345;
+  --color-alert: #B42345;
+  --color-clay: #B42345;
+}
+
 /* ——— Mode sombre (pétrole assombri, pas le bleu nuit #132F45 en fond de page) ——— */
 html.dark {
   color-scheme: dark;

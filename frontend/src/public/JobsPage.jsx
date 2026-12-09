@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Search, MapPin, Briefcase, Filter, DollarSign, Clock, Building2, Calendar, ArrowRight } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Search, MapPin, Briefcase, Filter, DollarSign, Building2, Calendar, ArrowRight } from 'lucide-react';
 import { api } from '../shared/api';
 
 export default function JobsPage() {
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchParams] = useSearchParams();
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('q') || '');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedType, setSelectedType] = useState('All');
   const [selectedCity, setSelectedCity] = useState('All');
@@ -12,6 +14,10 @@ export default function JobsPage() {
   const categories = ['All', 'IT', 'Healthcare', 'Education', 'Finance', 'Construction', 'Retail', 'Manufacturing'];
   const jobTypes = ['All', 'Full-time', 'Part-time', 'Contract', 'Internship', 'Remote'];
   const cities = ['All', 'Bujumbura', 'Gitega', 'Bururi', 'Muyinga', 'Rutana', 'Kayanza'];
+
+  useEffect(() => {
+    setSearchTerm(searchParams.get('q') || '');
+  }, [searchParams]);
 
   useEffect(() => {
     const fetchJobs = async () => {

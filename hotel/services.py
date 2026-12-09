@@ -99,6 +99,8 @@ def room_has_conflict(room, check_in, check_out, exclude_reservation_id=None):
 def assert_room_assignable(room, check_in, check_out, exclude_reservation_id=None):
     if not room:
         return
+    if not room.is_active:
+        raise ValidationError({'room': 'Chambre inactive.'})
     if room.operational_status in ('MAINTENANCE', 'BLOCKED', 'OUT_OF_SERVICE'):
         raise ValidationError({'room': 'Chambre indisponible (maintenance / bloquée / hors service).'})
     if room_has_conflict(room, check_in, check_out, exclude_reservation_id):
@@ -119,8 +121,11 @@ def available_rooms(hotel, room_type_id, check_in, check_out, exclude_reservatio
     rooms = Room.objects.filter(
         hotel=hotel,
         room_type_id=room_type_id,
+        room_type__is_active=True,
         is_active=True,
-    ).exclude(operational_status__in=('MAINTENANCE', 'BLOCKED', 'OUT_OF_SERVICE', 'OCCUPIED', 'CLEANING'))
+    ).select_related('room_type').exclude(
+        operational_status__in=('MAINTENANCE', 'BLOCKED', 'OUT_OF_SERVICE', 'OCCUPIED', 'CLEANING'),
+    )
     free = []
     today = date.today()
     for room in rooms:
@@ -149,6 +154,8 @@ def check_in_reservation(reservation, room, actor, walk_in=False):
         })
     if not room:
         raise ValidationError({'room': 'Chambre obligatoire pour le check-in.'})
+    if room.hotel_id != reservation.hotel_id or room.room_type_id != reservation.room_type_id:
+        raise ValidationError({'room': 'La chambre doit appartenir à l’hôtel et au type réservés.'})
     assert_room_assignable(room, reservation.check_in_date, reservation.check_out_date, reservation.id)
     if room.housekeeping_status not in ('READY', 'CLEAN'):
         raise ValidationError({'room': 'Chambre non prête (housekeeping).'})

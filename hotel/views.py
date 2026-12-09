@@ -2,6 +2,7 @@ import csv
 import io
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from django.db import transaction
 from django.db.models import Sum, Count, Q
 from django.http import HttpResponse
 from django.utils import timezone
@@ -20,7 +21,8 @@ from .models import (
 from .serializers import (
     HotelProfileSerializer, HotelDepartmentSerializer, RoomTypeSerializer,
     strip_hotel_identity_extras, merge_legacy_amenity_extras,
-    RoomSerializer, RatePlanSerializer, GuestSerializer, ReservationSerializer,
+    RoomSerializer, PublicRoomSerializer, PublicRoomCardSerializer,
+    RatePlanSerializer, GuestSerializer, ReservationSerializer,
     StaySerializer, HotelServiceSerializer, FolioSerializer, PaymentSerializer,
     HotelInvoiceSerializer, HousekeepingTaskSerializer, MaintenanceTicketSerializer,
     HotelAuditLogSerializer, CashClosingSerializer,
@@ -194,6 +196,11 @@ class RoomViewSet(TenantHotelMixin, viewsets.ModelViewSet):
         if getattr(self, 'action', None) == 'mark_ready':
             return [IsAuthenticated(), IsHousekeepingStaff()]
         return [IsAuthenticated(), HotelCrudPermission()]
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context['hotel'] = self.get_hotel()
+        return context
 
     def destroy(self, request, *args, **kwargs):
         """
@@ -2067,6 +2074,11 @@ def public_hotel_detail(request, hotel_id):
     amenities = _public_amenities(profile, extras)
     display_stars = profile.display_stars if profile else None
     rooms_count = Room.objects.filter(hotel=b, is_active=True).count()
+    rooms = (
+        Room.objects.filter(hotel=b, is_active=True, room_type__is_active=True)
+        .select_related('room_type')
+        .order_by('number')
+    )
     cover, gallery = _hotel_cover_and_gallery(b, profile, list(types))
     from profiles.images import display_business_logo
     return Response({
@@ -2105,8 +2117,53 @@ def public_hotel_detail(request, hotel_id):
         'rooms_count': rooms_count,
         'rooms_count_declared': rooms_count,
         'room_types': RoomTypeSerializer(types, many=True).data,
+        'rooms': PublicRoomCardSerializer(rooms, many=True).data,
         'rates': synthetic_rates_for_public(b, types, list(rates)),
         'services': HotelServiceSerializer(services, many=True).data,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def public_room_detail(request, hotel_id, room_id):
+    from businesses.models import Business
+    hotel = Business.objects.filter(id=hotel_id).select_related('hotel_profile').first()
+    if not _public_hotel_visible(hotel):
+        return Response({'detail': 'Hôtel introuvable.'}, status=404)
+    room = (
+        Room.objects.filter(
+            id=room_id,
+            hotel=hotel,
+            is_active=True,
+            room_type__is_active=True,
+        )
+        .select_related('room_type')
+        .first()
+    )
+    if not room:
+        return Response({'detail': 'Chambre introuvable.'}, status=404)
+    profile = getattr(hotel, 'hotel_profile', None)
+    rates = list(
+        RatePlan.objects.filter(
+            hotel=hotel,
+            room_type=room.room_type,
+            is_active=True,
+        ).select_related('room_type')
+    )
+    from profiles.images import display_business_logo
+    return Response({
+        'hotel': {
+            'id': str(hotel.id),
+            'name': hotel.name,
+            'trade_name': getattr(profile, 'trade_name', '') if profile else '',
+            'logo': display_business_logo(hotel),
+            'address': hotel.address or '',
+            'city': getattr(hotel, 'commune', None) or getattr(hotel, 'province', None) or '',
+            'province': getattr(hotel, 'province', None) or '',
+            'currency': getattr(profile, 'currency', 'BIF') if profile else 'BIF',
+        },
+        'room': PublicRoomSerializer(room).data,
+        'rates': synthetic_rates_for_public(hotel, [room.room_type], rates),
     })
 
 
@@ -2122,10 +2179,27 @@ def public_availability(request, hotel_id):
     check_out = request.query_params.get('check_out')
     if not (room_type_id and check_in and check_out):
         return Response({'detail': 'room_type, check_in, check_out requis.'}, status=400)
-    rooms = available_rooms(b, room_type_id, date.fromisoformat(check_in), date.fromisoformat(check_out))
+    if not RoomType.objects.filter(hotel=b, id=room_type_id, is_active=True).exists():
+        return Response({'detail': 'Type de chambre invalide.'}, status=400)
+    try:
+        ci = date.fromisoformat(check_in)
+        co = date.fromisoformat(check_out)
+    except ValueError:
+        return Response({'detail': 'Dates invalides.'}, status=400)
+    if co <= ci:
+        return Response({'detail': 'Le départ doit être après l’arrivée.'}, status=400)
+    rooms = available_rooms(b, room_type_id, ci, co)
     return Response({
         'available_count': len(rooms),
-        'rooms': [{'id': str(r.id), 'number': r.number} for r in rooms],
+        'rooms': [
+            {
+                'id': str(room.id),
+                'number': room.number,
+                'room_type': str(room.room_type_id),
+                'room_type_name': room.room_type.name,
+            }
+            for room in rooms
+        ],
     })
 
 
@@ -2138,7 +2212,6 @@ def public_book(request, hotel_id):
     b = Business.objects.filter(id=hotel_id).select_related('hotel_profile').first()
     if not _public_hotel_visible(b):
         return Response({'detail': 'Hôtel introuvable.'}, status=404)
-    profile = getattr(b, 'hotel_profile', None)
     data = request.data
     room_type = RoomType.objects.filter(hotel=b, id=data.get('room_type'), is_active=True).first()
     if not room_type:
@@ -2150,9 +2223,7 @@ def public_book(request, hotel_id):
         raise ValidationError({'dates': 'Dates invalides.'})
     if co <= ci:
         raise ValidationError({'check_out_date': 'Départ après arrivée.'})
-    free = available_rooms(b, room_type.id, ci, co)
-    if not free:
-        raise ValidationError({'availability': 'Aucune chambre disponible sur ces dates.'})
+    requested_room_id = data.get('room')
     first = (data.get('first_name') or '').strip()
     last = (data.get('last_name') or '').strip()
     if not first or not last:
@@ -2161,19 +2232,21 @@ def public_book(request, hotel_id):
     email = (data.get('email') or '').strip()
     if auth_user and not email:
         email = auth_user.email or ''
-    guest = Guest.objects.create(
-        hotel=b,
-        user=auth_user,
-        first_name=first,
-        last_name=last,
-        phone=(
-            (data.get('phone') or '').strip()
-            or (data.get('payer_phone') or '').strip()
-            or (getattr(auth_user, 'phone_number', None) or '')
-        ),
-        email=email,
-        notes=data.get('notes') or '',
-    )
+
+    free = available_rooms(b, room_type.id, ci, co)
+    if requested_room_id:
+        if not Room.objects.filter(
+            id=requested_room_id,
+            hotel=b,
+            room_type=room_type,
+            is_active=True,
+        ).exists():
+            raise ValidationError({'room': 'Chambre invalide pour ce type d’hébergement.'})
+        if not any(str(room.id) == str(requested_room_id) for room in free):
+            raise ValidationError({'availability': 'Cette chambre n’est plus disponible sur ces dates.'})
+    elif not free:
+        raise ValidationError({'availability': 'Aucune chambre disponible sur ces dates.'})
+
     rate_id = data.get('rate_plan')
     rate = None
     if rate_id and not str(rate_id).startswith('base:'):
@@ -2205,31 +2278,82 @@ def public_book(request, hotel_id):
 
     amount = rate.price_per_night
     total, _ = compute_total(amount, ci, co)
-    res = Reservation.objects.create(
-        reference=next_reference(b, 'RES'),
-        hotel=b,
-        guest=guest,
-        room_type=room_type,
-        rate_plan=rate,
-        check_in_date=ci,
-        check_out_date=co,
-        adults=adults,
-        children=children,
-        status='PENDING',
-        source='ONLINE',
-        special_requests=data.get('special_requests') or '',
-        amount_per_night=amount,
-        total_amount=total,
-        currency=rate.currency or getattr(getattr(b, 'hotel_profile', None), 'currency', None) or 'BIF',
-        created_by=auth_user,
-    )
-    from .reservation_payment import apply_payment_snapshot, initiate_reservation_payment
+
+    with transaction.atomic():
+        booking_room = None
+        if requested_room_id:
+            booking_room = (
+                Room.objects.select_for_update()
+                .filter(
+                    id=requested_room_id,
+                    hotel=b,
+                    room_type=room_type,
+                    is_active=True,
+                )
+                .first()
+            )
+            if not booking_room or not any(
+                room.id == booking_room.id for room in available_rooms(b, room_type.id, ci, co)
+            ):
+                raise ValidationError({'availability': 'Cette chambre n’est plus disponible sur ces dates.'})
+        else:
+            # Compatibilité avec les anciens clients : attribuer une chambre disponible
+            # et la verrouiller pour éviter que deux demandes en attente la prennent.
+            for candidate in free:
+                locked_room = (
+                    Room.objects.select_for_update()
+                    .filter(id=candidate.id, hotel=b, room_type=room_type, is_active=True)
+                    .first()
+                )
+                if locked_room and any(
+                    room.id == locked_room.id for room in available_rooms(b, room_type.id, ci, co)
+                ):
+                    booking_room = locked_room
+                    break
+            if not booking_room:
+                raise ValidationError({'availability': 'Aucune chambre disponible sur ces dates.'})
+
+        guest = Guest.objects.create(
+            hotel=b,
+            user=auth_user,
+            first_name=first,
+            last_name=last,
+            phone=(
+                (data.get('phone') or '').strip()
+                or (data.get('payer_phone') or '').strip()
+                or (getattr(auth_user, 'phone_number', None) or '')
+            ),
+            email=email,
+            notes=data.get('notes') or '',
+        )
+        res = Reservation.objects.create(
+            reference=next_reference(b, 'RES'),
+            hotel=b,
+            guest=guest,
+            room_type=room_type,
+            room=booking_room,
+            rate_plan=rate,
+            check_in_date=ci,
+            check_out_date=co,
+            adults=adults,
+            children=children,
+            status='PENDING',
+            source='ONLINE',
+            special_requests=data.get('special_requests') or '',
+            amount_per_night=amount,
+            total_amount=total,
+            currency=rate.currency or getattr(getattr(b, 'hotel_profile', None), 'currency', None) or 'BIF',
+            created_by=auth_user,
+        )
+        from .reservation_payment import apply_payment_snapshot
+        apply_payment_snapshot(res)
+        res.save(update_fields=[
+            'currency', 'payment_status', 'payment_method', 'paid_at',
+            'payment_note', 'payment_merchant_account', 'updated_at',
+        ])
+
+    from .reservation_payment import initiate_reservation_payment
     from businesses import burundipay as burundipay_client
-    apply_payment_snapshot(res)
-    res.save(update_fields=[
-        'currency', 'payment_status', 'payment_method', 'paid_at',
-        'payment_note', 'payment_merchant_account', 'updated_at',
-    ])
 
     payment_result = None
     payer_phone = (data.get('payer_phone') or '').strip()
@@ -2253,6 +2377,7 @@ def public_book(request, hotel_id):
         'check_in_date': str(res.check_in_date),
         'check_out_date': str(res.check_out_date),
         'hotel_name': b.name,
+        'room_number': booking_room.number,
         'payment_status': res.payment_status,
         'payment_method': res.payment_method,
         'payment_token': res.payment_token,

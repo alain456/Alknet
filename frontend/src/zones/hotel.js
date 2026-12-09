@@ -21,4 +21,5 @@ export { default as HotelClientReschedules } from '../hotel/admin/HotelClientRes
 export { default as HotelStaffLayout } from '../hotel/staff/HotelStaffLayout';
 export { default as PublicHotels } from '../hotel/public/PublicHotels';
 export { default as PublicHotelBook } from '../hotel/public/PublicHotelBook';
+export { default as PublicHotelRoom } from '../hotel/public/PublicHotelRoom';
 export { default as HotelCalendar } from '../hotel/admin/HotelCalendar';

@@ -38,6 +38,7 @@ const BREADCRUMB_LABELS = {
   analytics: 'Analytique',
   cms: 'CMS',
   'audit-logs': 'Audit',
+  'privacy-consents': 'Consentements',
   roles: 'Rôles',
   moderation: 'Modération',
   support: 'Messages contact',
@@ -202,6 +203,13 @@ export default function AdminLayout() {
           path: '/admin/audit-logs?scope=business',
           any: ['platform.audit.view'],
         },
+        {
+          name: 'Consentements',
+          icon: Shield,
+          path: '/admin/privacy-consents',
+          any: ['platform.settings.view'],
+          superAdminOnly: true,
+        },
         { name: 'Paramètres', icon: Settings, path: '/admin/settings', any: ['platform.settings.view'] },
       ],
     },
@@ -224,7 +232,10 @@ export default function AdminLayout() {
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.any?.length || userHasAnyPlatformPerm(user, item.any)),
+      items: group.items.filter((item) => (
+        (!item.any?.length || userHasAnyPlatformPerm(user, item.any))
+        && (!item.superAdminOnly || user?.role === 'SUPER_ADMIN' || user?.is_superuser)
+      )),
     }))
     .filter((group) => group.items.length > 0);
 

@@ -381,7 +381,7 @@ class EnrollmentApplicationViewSet(viewsets.ModelViewSet):
         if application.business_id != business.id:
             raise PermissionDenied('Dossier d’un autre établissement.')
         new_status = (request.data.get('status') or '').strip()
-        decide_application(
+        application = decide_application(
             application, request.user,
             new_status,
             request.data.get('note') or '',

@@ -177,6 +177,7 @@ const TRACK_META = {
 const EMPTY_CAMPAIGN = {
   program: '',
   academic_year: '',
+  available_seats: '',
   opens_on: '',
   closes_on: '',
   late_opens_on: '',
@@ -251,10 +252,12 @@ function planKey(track, year = '', section = '') {
 function emptySchoolPlan(profile) {
   const seats = {};
   if (profile?.offers_prescolaire) {
-    seats[planKey('PRESCOLAIRE')] = { enabled: true, seats: '40' };
+    seats[planKey('PRESCOLAIRE')] = { enabled: true, seats: '40', regime_ids: [] };
   }
   ecofoYearsFromProfile(profile).forEach((year) => {
-    seats[planKey('ECOFO', String(year.value))] = { enabled: true, seats: '40', label: year.label };
+    seats[planKey('ECOFO', String(year.value))] = {
+      enabled: true, seats: '40', label: year.label, regime_ids: [],
+    };
   });
   postSectionsFromProfile(profile).forEach((section) => {
     section.years.forEach((year) => {
@@ -262,6 +265,7 @@ function emptySchoolPlan(profile) {
         enabled: true,
         seats: '30',
         label: year.label,
+        regime_ids: [],
       };
     });
   });
@@ -309,6 +313,7 @@ function buildEnrollmentPlan(planState) {
         seats,
         label: (row.label || '').trim(),
         documents: cleanClassDocuments(row.documents),
+        regime_ids: row.regime_ids || [],
       };
     })
     .filter(Boolean);
@@ -356,8 +361,37 @@ function ClassDocuments({ documents, onChange }) {
   );
 }
 
+function ClassRegimes({ regimes, selected, onChange }) {
+  if (!regimes.length) {
+    return <p className="mt-2 text-xs text-ink-muted">Créez d’abord les régimes dans « Mon école » pour les associer à cette classe.</p>;
+  }
+  return (
+    <fieldset className="mt-2 rounded-xl bg-surface p-3">
+      <legend className="text-xs font-bold text-ink">Régimes proposés pour cette classe</legend>
+      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-2">
+        {regimes.map((regime) => (
+          <label key={regime.id} className="inline-flex items-center gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              checked={selected.includes(regime.id)}
+              onChange={(event) => {
+                const next = event.target.checked
+                  ? [...selected, regime.id]
+                  : selected.filter((id) => id !== regime.id);
+                onChange(next);
+              }}
+            />
+            {regime.name}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export default function EducationAdmissions() {
   const [programs, setPrograms] = useState([]);
+  const [schoolRegimes, setSchoolRegimes] = useState([]);
   const [campaigns, setCampaigns] = useState([]);
   const [applications, setApplications] = useState([]);
   const [refusal, setRefusal] = useState({});
@@ -420,6 +454,9 @@ export default function EducationAdmissions() {
       setCampaigns(Array.isArray(data) ? data : data?.results || []);
     }).catch(() => setCampaigns([]));
     api.get('education/profiles/my_profile/', { auth: true }).then(setProfile).catch(() => {});
+    api.get('education/regimes/?mine=1', { auth: true }).then((data) => {
+      setSchoolRegimes(Array.isArray(data) ? data : data?.results || []);
+    }).catch((err) => setError(err.message || 'Impossible de charger les régimes de l’école.'));
     api.get('education/applications/', { auth: true }).then((data) => {
       setApplications(Array.isArray(data) ? data : data?.results || []);
     }).catch((err) => setError(err.message || 'Impossible de charger les candidatures.'));
@@ -442,7 +479,7 @@ export default function EducationAdmissions() {
   const setPlanRow = (key, patch) => {
     setPlanState((prev) => ({
       ...prev,
-      [key]: { enabled: true, seats: '30', ...(prev[key] || {}), ...patch },
+      [key]: { enabled: true, seats: '30', regime_ids: [], ...(prev[key] || {}), ...patch },
     }));
   };
 
@@ -464,6 +501,7 @@ export default function EducationAdmissions() {
       ...EMPTY_CAMPAIGN,
       program: row.program || '',
       academic_year: row.academic_year || '',
+      available_seats: row.available_seats ?? '',
       opens_on: row.opens_on || '',
       closes_on: row.closes_on || '',
       late_opens_on: row.late_opens_on || '',
@@ -514,6 +552,7 @@ export default function EducationAdmissions() {
           ...(base[key] || {}),
           enabled: true,
           seats: String(item.seats),
+          regime_ids: item.regime_ids || [],
           documents: Array.isArray(item.documents) && item.documents.length
             ? item.documents.map((doc) => ({ label: doc.label || '', description: doc.description || '' }))
             : [{ label: '', description: '' }],
@@ -544,6 +583,14 @@ export default function EducationAdmissions() {
       payload.fee_mode = feeMode;
       payload.fee_label = feeMode === 'GRATUIT' ? 'Inscription gratuite' : (feeLabel.trim() || 'Frais d’inscription');
       payload.fee_amount_bif = feeMode === 'GRATUIT' ? 0 : Number(feeAmount);
+    }
+    if (isUniversity) {
+      const seats = form.available_seats === '' ? null : Number(form.available_seats);
+      if (seats !== null && (!Number.isInteger(seats) || seats < 1)) {
+        setError('La capacité doit être un nombre entier supérieur à zéro, ou rester vide.');
+        return;
+      }
+      payload.available_seats = seats;
     }
     if (isSchool) {
       payload.program = null;
@@ -810,6 +857,22 @@ export default function EducationAdmissions() {
           {isSchool ? 'Année scolaire' : 'Année académique'}
           <input className={`${input} mt-1`} value={form.academic_year} onChange={(e) => setForm({ ...form, academic_year: e.target.value })} placeholder="2026-2027" required />
         </label>
+        {isUniversity && (
+          <label className="text-xs font-bold text-ink">
+            Places disponibles pour ce programme
+            <input
+              type="number"
+              min="1"
+              className={`${input} mt-1`}
+              value={form.available_seats}
+              onChange={(e) => setForm({ ...form, available_seats: e.target.value })}
+              placeholder="Vide = sans limite"
+            />
+            <span className="mt-1 block font-normal text-ink-muted">
+              Les dossiers qui dépassent ce quota seront placés en liste d’attente.
+            </span>
+          </label>
+        )}
         <label className="text-xs font-bold text-ink">
           Date d&apos;ouverture des inscriptions
           <input type="date" className={`${input} mt-1`} value={form.opens_on} onChange={(e) => setForm({ ...form, opens_on: e.target.value })} required />
@@ -881,10 +944,17 @@ export default function EducationAdmissions() {
                       </span>
                     </label>
                     {!!planState[planKey('PRESCOLAIRE')]?.enabled && (
-                      <ClassDocuments
-                        documents={planState[planKey('PRESCOLAIRE')]?.documents}
-                        onChange={(documents) => setPlanRow(planKey('PRESCOLAIRE'), { documents, enabled: true })}
-                      />
+                      <>
+                        <ClassDocuments
+                          documents={planState[planKey('PRESCOLAIRE')]?.documents}
+                          onChange={(documents) => setPlanRow(planKey('PRESCOLAIRE'), { documents, enabled: true })}
+                        />
+                        <ClassRegimes
+                          regimes={schoolRegimes}
+                          selected={planState[planKey('PRESCOLAIRE')]?.regime_ids || []}
+                          onChange={(regime_ids) => setPlanRow(planKey('PRESCOLAIRE'), { regime_ids, enabled: true })}
+                        />
+                      </>
                     )}
                   </div>
                 )}
@@ -920,10 +990,17 @@ export default function EducationAdmissions() {
                             </span>
                           </label>
                           {!!planState[key]?.enabled && (
-                            <ClassDocuments
-                              documents={planState[key]?.documents}
-                              onChange={(documents) => setPlanRow(key, { documents, enabled: true })}
-                            />
+                            <>
+                              <ClassDocuments
+                                documents={planState[key]?.documents}
+                                onChange={(documents) => setPlanRow(key, { documents, enabled: true })}
+                              />
+                              <ClassRegimes
+                                regimes={schoolRegimes}
+                                selected={planState[key]?.regime_ids || []}
+                                onChange={(regime_ids) => setPlanRow(key, { regime_ids, enabled: true })}
+                              />
+                            </>
                           )}
                         </div>
                       );
@@ -997,10 +1074,17 @@ export default function EducationAdmissions() {
                                 </span>
                               </label>
                               {!!planState[key]?.enabled && (
-                                <ClassDocuments
-                                  documents={planState[key]?.documents}
-                                  onChange={(documents) => setPlanRow(key, { documents, enabled: true })}
-                                />
+                                <>
+                                  <ClassDocuments
+                                    documents={planState[key]?.documents}
+                                    onChange={(documents) => setPlanRow(key, { documents, enabled: true })}
+                                  />
+                                  <ClassRegimes
+                                    regimes={schoolRegimes}
+                                    selected={planState[key]?.regime_ids || []}
+                                    onChange={(regime_ids) => setPlanRow(key, { regime_ids, enabled: true })}
+                                  />
+                                </>
                               )}
                             </div>
                           );
@@ -1310,6 +1394,13 @@ export default function EducationAdmissions() {
             {isSchool && (
               <p className="mt-1 text-sm text-ink">{formatPlanSummary(row)}</p>
             )}
+            {isUniversity && row.capacity_summary && (
+              <p className="mt-1 text-sm text-ink">
+                {row.capacity_summary.seats == null
+                  ? `${row.capacity_summary.held} dossier${row.capacity_summary.held === 1 ? '' : 's'} reçu${row.capacity_summary.held === 1 ? '' : 's'} · capacité sans limite`
+                  : `${row.capacity_summary.remaining} place${row.capacity_summary.remaining === 1 ? '' : 's'} restante${row.capacity_summary.remaining === 1 ? '' : 's'} sur ${row.capacity_summary.seats} · ${row.capacity_summary.waiting} en liste d’attente`}
+              </p>
+            )}
             {isSchool && (row.extra_criteria || []).length > 0 && (
               <ul className="mt-2 text-sm text-ink space-y-1">
                 {(row.extra_criteria || []).map((item, index) => (
@@ -1354,6 +1445,29 @@ export default function EducationAdmissions() {
                   </li>
                 ))}
               </ul>
+            </article>
+          ))}
+        </section>
+      )}
+
+      {isUniversity && (
+        <section className="space-y-3">
+          <h2 className="font-extrabold text-ink text-lg">Capacité des programmes</h2>
+          {campaigns.filter((row) => row.program && row.capacity_summary).length === 0 && (
+            <p className="text-sm text-ink-muted font-medium">Aucune campagne universitaire pour le moment.</p>
+          )}
+          {campaigns.filter((row) => row.program && row.capacity_summary).map((row) => (
+            <article key={row.id} className={card}>
+              <p className="font-bold text-ink">{row.program_title} · {row.academic_year}</p>
+              {row.capacity_summary.seats == null ? (
+                <p className="mt-2 text-sm text-ink-muted">
+                  Capacité sans limite · {row.capacity_summary.held} dossier{row.capacity_summary.held === 1 ? '' : 's'} retenu{row.capacity_summary.held === 1 ? '' : 's'} · {row.capacity_summary.waiting} en attente
+                </p>
+              ) : (
+                <p className="mt-2 text-sm text-ink">
+                  {row.capacity_summary.held} retenu{row.capacity_summary.held === 1 ? '' : 's'} · {row.capacity_summary.accepted} accepté{row.capacity_summary.accepted === 1 ? '' : 's'} · {row.capacity_summary.waiting} en attente · {row.capacity_summary.remaining} restante{row.capacity_summary.remaining === 1 ? '' : 's'} / {row.capacity_summary.seats}
+                </p>
+              )}
             </article>
           ))}
         </section>
@@ -1419,6 +1533,9 @@ export default function EducationAdmissions() {
               <p className="text-sm text-ink-muted">{row.applicant_email} · {row.program_title}</p>
             )}
             <p className="text-sm font-bold text-ink">{STATUS_LABEL[row.status] || row.status}</p>
+            {isSchool && row.school_regime_name && (
+              <p className="text-sm text-ink-muted">Régime choisi : {row.school_regime_name}</p>
+            )}
             {isUniversity && <UniversityCandidate row={row} />}
             {!isUniversity && row.birth_date && (
               <p className="text-sm text-ink">

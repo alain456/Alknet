@@ -16,30 +16,36 @@ def guest_contact_email(booking) -> str:
     return getattr(booking, 'guest_email', '').strip() or ''
 
 
+def guest_display_name(booking) -> str:
+    name = (getattr(booking, 'guest_name', '') or '').strip()
+    if name:
+        return name
+    user = getattr(booking, 'user', None)
+    if user:
+        name = ' '.join(filter(None, [getattr(user, 'first_name', ''), getattr(user, 'last_name', '')]))
+    return name or 'Client'
+
+
+def _restaurant_profile(booking):
+    restaurant = getattr(booking, 'restaurant', None)
+    return getattr(restaurant, 'restaurant_profile', None) if restaurant else None
+
+
 def restaurant_display_name(booking) -> str:
     restaurant = getattr(booking, 'restaurant', None)
-    if restaurant:
-        profile = getattr(restaurant, 'restaurant_profile', None)
-        if profile is None:
-            try:
-                profile = business.restaurant_profile
-            except Exception:
-                profile = None
+    profile = _restaurant_profile(booking)
     trade = (getattr(profile, 'trade_name', None) or '').strip() if profile else ''
-    return trade or restaurant.name
+    return trade or getattr(restaurant, 'name', '')
 
 
-def _room_label(booking) -> str:
-    return ''
-
-
-def template_context(booking) -> dict:
+def template_context(booking, reason: str = '') -> dict:
     return {
         'guest_name': guest_display_name(booking),
         'restaurant_name': restaurant_display_name(booking),
         'reference': getattr(booking, 'reference', '') or '',
         'date': str(getattr(booking, 'booked_for', '') or '')[:10],
         'party_size': getattr(booking, 'party_size', 2),
+        'reason': reason,
     }
 
 
@@ -107,6 +113,7 @@ DEFAULT_REJECT = (
     'Référence : {reference}\n'
     'Date : {date}\n'
     'Invités : {party_size}\n\n'
+    'Motif : {reason}\n\n'
     'Vous pouvez effectuer une nouvelle demande ou contacter l\'établissement.\n\n'
     '— {restaurant_name} via Isoko Hub\n'
 )
@@ -114,7 +121,7 @@ DEFAULT_REJECT = (
 
 def notify_reservation_requested(booking) -> dict:
     ctx = template_context(booking)
-    profile = getattr(booking.restaurant, 'restaurant_profile', None) if hasattr(booking, 'restaurant') else None
+    profile = _restaurant_profile(booking)
     template = getattr(profile, 'reservation_request_email_message', '') if profile else ''
     body = render_template(template, ctx, DEFAULT_REQUEST)
     result = _send(booking, subject=f'[Isoko Hub] Demande de réservation {getattr(booking, "reference", "")} reçue', body=body)
@@ -124,7 +131,7 @@ def notify_reservation_requested(booking) -> dict:
 
 def notify_reservation_confirmed(booking) -> dict:
     ctx = template_context(booking)
-    profile = getattr(booking.restaurant, 'restaurant_profile', None) if hasattr(booking, 'restaurant') else None
+    profile = _restaurant_profile(booking)
     template = getattr(profile, 'reservation_confirm_email_message', '') if profile else ''
     body = render_template(template, ctx, DEFAULT_CONFIRM)
     result = _send(booking, subject=f'[Isoko Hub] Réservation {getattr(booking, "reference", "")} confirmée', body=body)
@@ -134,7 +141,7 @@ def notify_reservation_confirmed(booking) -> dict:
 
 def notify_reservation_rejected(booking, reason: str = '') -> dict:
     ctx = template_context(booking, reason=reason)
-    profile = getattr(booking.restaurant, 'restaurant_profile', None) if hasattr(booking, 'restaurant') else None
+    profile = _restaurant_profile(booking)
     template = getattr(profile, 'reservation_reject_email_message', '') if profile else ''
     body = render_template(template, ctx, DEFAULT_REJECT)
     result = _send(booking, subject=f'[Isoko Hub] Réservation {getattr(booking, "reference", "")} refusée', body=body)

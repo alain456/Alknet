@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('accounts', '0004_alter_customuser_options_socialidentity_alter_customuser_user_email'),
+        ('accounts', '0007_auth_lock'),
     ]
 
     operations = [

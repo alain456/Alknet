@@ -73,6 +73,13 @@ app_info.info({
     'environment': 'production',
 })
 
+# Compteur pour les erreurs API
+api_errors = Counter(
+    'isoko_api_errors_total',
+    'Total des erreurs API',
+    ['module']
+)
+
 
 def render_prometheus():
     """
@@ -80,3 +87,23 @@ def render_prometheus():
     """
     from prometheus_client import generate_latest
     return generate_latest()
+
+
+def incr(metric_name):
+    """
+    Incrémente un compteur de métriques
+    """
+    try:
+        # Mapping des noms de métriques vers les compteurs
+        metric_map = {
+            'education_api_errors': api_errors,
+            'business_api_errors': api_errors,
+            'hospital_api_errors': api_errors,
+        }
+        if metric_name in metric_map:
+            metric_map[metric_name].inc()
+        else:
+            # Métrique générique
+            api_errors.labels('unknown').inc()
+    except Exception:
+        pass

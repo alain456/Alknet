@@ -14,3 +14,4 @@ export { default as AdminPlatformRolesPage } from '../admin/AdminPlatformRolesPa
 export { default as AdminModerationPage } from '../admin/AdminModerationPage';
 export { default as AdminSupportPage } from '../admin/AdminSupportPage';
 export { default as AdminHotelsPage } from '../admin/AdminHotelsPage';
+export { default as AdminPrivacyConsentsPage } from '../admin/AdminPrivacyConsentsPage';

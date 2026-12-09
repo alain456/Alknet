@@ -1,4 +1,6 @@
 from rest_framework import viewsets, status
+from rest_framework.views import APIView
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.decorators import api_view, permission_classes, authentication_classes, action
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
@@ -7,8 +9,8 @@ from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.utils import timezone
 from datetime import timedelta
-from permissions.custom_permissions import PlatformResourcePermission, PlatformMethodPermission
-from .models import SiteSettings, FooterLink, Partner, ContentPage, ContactMessage
+from permissions.custom_permissions import PlatformResourcePermission, PlatformMethodPermission, IsSuperAdmin
+from .models import SiteSettings, FooterLink, Partner, ContentPage, ContactMessage, ConsentChoice
 from .serializers import (
     SiteSettingsSerializer,
     FooterLinkSerializer,
@@ -17,6 +19,8 @@ from .serializers import (
     ContentPagePublicSerializer,
     ContactMessageCreateSerializer,
     ContactMessageAdminSerializer,
+    ConsentChoiceCreateSerializer,
+    ConsentChoiceAdminSerializer,
 )
 import logging
 
@@ -419,6 +423,34 @@ class ContactMessageAdminViewSet(viewsets.ModelViewSet):
     def mark_all_read(self, request):
         updated = ContactMessage.objects.filter(is_read=False).update(is_read=True)
         return Response({"updated": updated})
+
+
+class PublicConsentChoiceView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "consent_choice"
+
+    def post(self, request):
+        serializer = ConsentChoiceCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = request.user if request.user.is_authenticated else None
+        event_id = serializer.validated_data.pop("event_id")
+        record, created = ConsentChoice.objects.get_or_create(
+            id=event_id,
+            defaults={"user": user, **serializer.validated_data},
+        )
+        response_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        return Response({"id": str(record.id)}, status=response_status)
+
+
+class AdminConsentChoicesView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request):
+        queryset = ConsentChoice.objects.select_related("user").order_by("-created_at")
+        total = queryset.count()
+        results = ConsentChoiceAdminSerializer(queryset[:500], many=True).data
+        return Response({"results": results, "total": total, "limit": 500})
 
     @action(detail=True, methods=["post"])
     def reply(self, request, pk=None):

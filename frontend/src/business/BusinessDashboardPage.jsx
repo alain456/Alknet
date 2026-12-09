@@ -2,14 +2,15 @@ import React from 'react';
 import MetricCard from './components/MetricCard';
 import ReviewCard from './components/ReviewCard';
 import StatCard from '../dashboard/components/StatCard';
+import StatusBadge from '../shared/components/StatusBadge';
 import { 
   ShoppingBag, CalendarCheck, FileText, 
-  ArrowUpRight, Download, Users, Plus
+  Download, Plus
 } from 'lucide-react';
 
 export default function BusinessDashboardPage() {
   return (
-    <div className="space-y-8 pb-10">
+    <div className="admin-dashboard-theme space-y-8 pb-10">
       
       {/* Header & Quick Actions */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -132,7 +133,7 @@ export default function BusinessDashboardPage() {
                     <td className="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">145</td>
                     <td className="px-6 py-4 text-sm font-semibold text-gray-900 dark:text-white">$12,400</td>
                     <td className="px-6 py-4">
-                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">Active</span>
+                      <StatusBadge status="ACTIVE" label="Active" />
                     </td>
                   </tr>
                   <tr className="hover:bg-gray-50 dark:hover:bg-gray-800/30 transition">
@@ -143,7 +144,7 @@ export default function BusinessDashboardPage() {
                     <td className="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">320</td>
                     <td className="px-6 py-4 text-sm font-semibold text-gray-900 dark:text-white">$9,600</td>
                     <td className="px-6 py-4">
-                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">Active</span>
+                      <StatusBadge status="ACTIVE" label="Active" />
                     </td>
                   </tr>
                 </tbody>
@@ -170,11 +171,7 @@ export default function BusinessDashboardPage() {
                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{act.desc}</p>
                     <span className="text-xs text-gray-400 mt-1 block">{act.time}</span>
                   </div>
-                  <span className={`px-2 py-1 rounded-md text-xs font-medium ${
-                    act.status === 'Completed' ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300' : 'bg-primary/10 text-primary dark:bg-teal-900/30 dark:text-teal-400'
-                  }`}>
-                    {act.status}
-                  </span>
+                  <StatusBadge status={act.status} label={act.status} />
                 </div>
               ))}
             </div>

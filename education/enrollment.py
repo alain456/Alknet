@@ -13,7 +13,7 @@ from config.uploads import validate_binary_upload
 
 from .models import (
     AdmissionCampaign, EducationFee, EducationFeePayment, EnrollmentApplication,
-    EnrollmentDocument, EnrollmentEvent, PublicationStatus,
+    EnrollmentDocument, EnrollmentEvent, PublicationStatus, SchoolRegime,
 )
 from .school_enrollment_docs import (
     TRACK_ECOFO, TRACK_POST,
@@ -22,7 +22,9 @@ from .school_enrollment_docs import (
 )
 from .school_years import (
     enrollment_options_for_campaign,
+    find_plan_row,
     open_tracks_from_plan,
+    SEAT_HOLDING_STATUSES,
     slot_is_full,
 )
 
@@ -469,6 +471,27 @@ def enrollment_fee_for_campaign(campaign):
     return qs.order_by('amount_bif').first()
 
 
+def university_capacity_summary(campaign):
+    from django.db.models import Count, Q
+
+    applications = EnrollmentApplication.objects.filter(campaign=campaign)
+    counts = applications.aggregate(
+        held=Count('id', filter=Q(status__in=SEAT_HOLDING_STATUSES)),
+        accepted=Count('id', filter=Q(status__in=('ACCEPTEE', 'CONFIRMEE'))),
+        waiting=Count('id', filter=Q(status='LISTE_ATTENTE')),
+    )
+    capacity = campaign.available_seats
+    return {
+        'seats': capacity,
+        'held': counts['held'],
+        'accepted': counts['accepted'],
+        'waiting': counts['waiting'],
+        'remaining': (
+            max(0, capacity - counts['held']) if capacity is not None else None
+        ),
+    }
+
+
 def resolve_school_track_fields(campaign, track, ecofo_year, post_section, post_year, profile):
     track = (track or '').strip()
     ecofo_year = (ecofo_year or '').strip()
@@ -655,7 +678,7 @@ def apply_public_candidature(*, campaign, actor, data, files_by_label):
         })
 
     try:
-        track, ecofo_year, post_section, post_year, docs, on_waitlist = resolve_school_track_fields(
+        track, ecofo_year, post_section, post_year, docs, _on_waitlist = resolve_school_track_fields(
             campaign,
             data.get('track'),
             data.get('ecofo_year'),
@@ -668,8 +691,12 @@ def apply_public_candidature(*, campaign, actor, data, files_by_label):
         raise ValidationError({'track': message}) from exc
 
     school = campaign.program_id is None
-    status = 'LISTE_ATTENTE' if school else 'ENVOYEE'
-    class_full = bool(school and on_waitlist)
+    class_full = False
+
+    school_regime = None
+    requested_regime_id = str(data.get('school_regime') or '').strip()
+    if not school and requested_regime_id:
+        raise ValidationError({'school_regime': 'Un régime scolaire ne s’applique pas à cette formation.'})
 
     docs = with_standard_pieces(docs, university=not school)
 
@@ -688,9 +715,54 @@ def apply_public_candidature(*, campaign, actor, data, files_by_label):
 
     try:
         with transaction.atomic():
+            locked_campaign = AdmissionCampaign.objects.select_for_update().select_related(
+                'business', 'program',
+            ).get(pk=campaign.pk)
+            campaign = locked_campaign
+            university_full = False
+            if school:
+                try:
+                    on_waitlist = slot_is_full(
+                        locked_campaign, track, ecofo_year, post_section, post_year,
+                    )
+                except DjangoValidationError as exc:
+                    message = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+                    raise ValidationError({'track': message}) from exc
+                plan_row = find_plan_row(
+                    locked_campaign, track, ecofo_year, post_section, post_year,
+                )
+                allowed_regime_ids = {
+                    str(regime_id) for regime_id in (plan_row or {}).get('regime_ids', [])
+                }
+                if allowed_regime_ids and not requested_regime_id:
+                    raise ValidationError({'school_regime': 'Choisissez un régime pour cette classe.'})
+                if requested_regime_id:
+                    if requested_regime_id not in allowed_regime_ids:
+                        raise ValidationError({
+                            'school_regime': 'Ce régime n’est pas proposé pour la classe choisie.',
+                        })
+                    school_regime = SchoolRegime.objects.filter(
+                        business_id=campaign.business_id,
+                        pk=requested_regime_id,
+                    ).first()
+                    if not school_regime:
+                        raise ValidationError({'school_regime': 'Régime introuvable pour cette école.'})
+            else:
+                on_waitlist = False
+                if campaign.available_seats is not None:
+                    university_full = (
+                        university_capacity_summary(campaign)['held'] >= campaign.available_seats
+                    )
+            status = (
+                'LISTE_ATTENTE'
+                if (school and on_waitlist) or (not school and university_full)
+                else 'ENVOYEE'
+            )
+            class_full = bool(school and on_waitlist)
             application = EnrollmentApplication.objects.create(
                 business=campaign.business,
                 campaign=campaign,
+                school_regime=school_regime,
                 applicant=applicant,
                 student_name=name[:200],
                 student_email=email[:254],
@@ -792,45 +864,67 @@ def submit_application(application, actor):
 
 
 def decide_application(application, actor, new_status, note=''):
-    if new_status == application.status:
-        return application
-    allowed = STAFF_NEXT.get(application.status, set())
-    if new_status not in allowed:
-        raise ValidationError({
-            'status': 'Ce dossier est déjà « {} ». Cette action n’est plus possible.'.format(
-                dict(EnrollmentApplication.STATUS).get(application.status, application.status),
-            ),
-        })
+    with transaction.atomic():
+        university = is_university_business(application.campaign.business)
+        if application.campaign.program_id is None or university:
+            AdmissionCampaign.objects.select_for_update().get(pk=application.campaign_id)
+        application = EnrollmentApplication.objects.select_for_update().select_related(
+            'campaign', 'campaign__business', 'campaign__program',
+        ).get(pk=application.pk)
+        if new_status == application.status:
+            return application
+        allowed = STAFF_NEXT.get(application.status, set())
+        if new_status not in allowed:
+            raise ValidationError({
+                'status': 'Ce dossier est déjà « {} ». Cette action n’est plus possible.'.format(
+                    dict(EnrollmentApplication.STATUS).get(application.status, application.status),
+                ),
+            })
+        school = application.campaign.program_id is None
+        university = is_university_business(application.campaign.business)
+        templated = school or university
+        if new_status == 'REFUSEE' and application.status in ('ACCEPTEE', 'CONFIRMEE') and templated:
+            raise ValidationError({'status': 'Une inscription déjà acceptée ne peut plus être refusée.'})
+        if new_status == 'REFUSEE' and not templated and not (note or '').strip():
+            raise ValidationError({'note': 'Le motif de refus est obligatoire.'})
+        if new_status == 'COMPLEMENT_DEMANDE' and not (note or '').strip():
+            raise ValidationError({'note': 'Indiquez la pièce ou l’information demandée.'})
+        if new_status == 'ACCEPTEE' and application.status not in SEAT_HOLDING_STATUSES:
+            if school:
+                try:
+                    full = slot_is_full(
+                        application.campaign, application.track,
+                        application.ecofo_year, application.post_section, application.post_year,
+                    )
+                except DjangoValidationError as exc:
+                    message = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+                    raise ValidationError({'track': message}) from exc
+            elif university and application.campaign.available_seats is not None:
+                full = (
+                    university_capacity_summary(application.campaign)['held']
+                    >= application.campaign.available_seats
+                )
+            else:
+                full = False
+            if full:
+                raise ValidationError({
+                    'status': (
+                        'Plus de place dans ce programme. Libérez une place avant d’accepter cette candidature.'
+                        if university
+                        else 'Plus de place dans cette classe. Libérez une place avant d’accepter cette liste d’attente.'
+                    ),
+                })
+        previous = application.status
+        application.status = new_status
+        application.decision_note = (note or '')[:2000]
+        application.save(update_fields=['status', 'decision_note', 'updated_at'])
+        EnrollmentEvent.objects.create(
+            application=application, actor=actor, from_status=previous,
+            to_status=new_status, note=(note or '')[:500],
+        )
     school = application.campaign.program_id is None
     university = is_university_business(application.campaign.business)
     templated = school or university
-    if new_status == 'REFUSEE' and application.status in ('ACCEPTEE', 'CONFIRMEE') and templated:
-        raise ValidationError({'status': 'Une inscription déjà acceptée ne peut plus être refusée.'})
-    if new_status == 'REFUSEE' and not templated and not (note or '').strip():
-        raise ValidationError({'note': 'Le motif de refus est obligatoire.'})
-    if new_status == 'COMPLEMENT_DEMANDE' and not (note or '').strip():
-        raise ValidationError({'note': 'Indiquez la pièce ou l’information demandée.'})
-    if new_status == 'ACCEPTEE' and application.status not in ('ACCEPTEE', 'CONFIRMEE'):
-        try:
-            full = slot_is_full(
-                application.campaign, application.track,
-                application.ecofo_year, application.post_section, application.post_year,
-            )
-        except DjangoValidationError as exc:
-            message = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
-            raise ValidationError({'track': message}) from exc
-        if full:
-            raise ValidationError({
-                'status': 'Plus de place dans cette classe. Libérez une place avant d’accepter cette liste d’attente.',
-            })
-    previous = application.status
-    application.status = new_status
-    application.decision_note = (note or '')[:2000]
-    application.save(update_fields=['status', 'decision_note', 'updated_at'])
-    EnrollmentEvent.objects.create(
-        application=application, actor=actor, from_status=previous,
-        to_status=new_status, note=(note or '')[:500],
-    )
     subject, intro = DECISION_MAIL.get(
         new_status,
         ('Mise à jour de votre dossier', f'Votre demande passe au statut {new_status}.'),

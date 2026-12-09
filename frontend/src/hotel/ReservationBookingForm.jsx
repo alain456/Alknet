@@ -106,6 +106,9 @@ export default function ReservationBookingForm({
     () => ratesForType.find((r) => String(r.id) === String(form.rate_plan)),
     [ratesForType, form.rate_plan],
   );
+  const selectedAvailableRoom = availableRooms.find(
+    (room) => String(room.id) === String(form.room),
+  );
 
   // Auto-sélection du tarif (unique ou synthétique depuis prix de base)
   useEffect(() => {
@@ -150,10 +153,12 @@ export default function ReservationBookingForm({
   const estimatedTotal = perNight * nights;
   const priceUnavailable = Boolean(form.room_type) && !(perNight > 0) && !ratesForType.length;
   const showPaymentBlock = mode === 'public' || estimatedTotal > 0;
+  const publicRoomUnavailable = mode === 'public'
+    && (!availability || !selectedAvailableRoom);
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (capacityError || priceUnavailable) return;
+    if (capacityError || priceUnavailable || publicRoomUnavailable) return;
     if (estimatedTotal > 0 && !isValidBurundiPayPhone(form.payer_phone)) {
       return;
     }
@@ -211,7 +216,7 @@ export default function ReservationBookingForm({
             required
             className={fieldClass}
             value={form.check_in_date}
-            onChange={(e) => setForm({ ...form, check_in_date: e.target.value, room: '' })}
+            onChange={(e) => setForm({ ...form, check_in_date: e.target.value })}
           />
         </div>
         <div>
@@ -221,7 +226,7 @@ export default function ReservationBookingForm({
             required
             className={fieldClass}
             value={form.check_out_date}
-            onChange={(e) => setForm({ ...form, check_out_date: e.target.value, room: '' })}
+            onChange={(e) => setForm({ ...form, check_out_date: e.target.value })}
           />
         </div>
       </div>
@@ -296,11 +301,51 @@ export default function ReservationBookingForm({
       </div>
 
       {availability && (
-        <p className={`text-sm font-bold ${availability.available_count ? 'text-primary' : 'text-alert'}`}>
-          {availability.available_count
-            ? `${availability.available_count} chambre(s) disponible(s)`
-            : 'Indisponible sur ces dates'}
+        <p className={`text-sm font-bold ${availability.error || !availability.available_count ? 'text-alert' : 'text-primary'}`}>
+          {availability.error
+            || (availability.available_count
+              ? `${availability.available_count} chambre(s) disponible(s) sur ces dates`
+              : 'Aucune chambre disponible sur ces dates')}
         </p>
+      )}
+
+      {mode === 'public' && (
+        <div>
+          <label className="block text-xs font-bold text-ink-muted mb-1">Choisir une chambre précise *</label>
+          <select
+            required
+            className={fieldClass}
+            value={form.room}
+            disabled={!availability?.rooms?.length}
+            onChange={(e) => {
+              const room = availableRooms.find((item) => String(item.id) === e.target.value);
+              setForm({
+                ...form,
+                room: e.target.value,
+                room_type: room ? String(room.room_type) : form.room_type,
+              });
+            }}
+          >
+            <option value="">
+              {availability?.rooms?.length ? 'Sélectionner une chambre disponible…' : 'Choisissez les dates pour voir les chambres'}
+            </option>
+            {availableRooms.map((room) => (
+              <option key={room.id} value={room.id}>
+                Chambre {room.number} · {room.room_type_name}
+              </option>
+            ))}
+          </select>
+          {form.room && !selectedAvailableRoom && availability && !availability.error && (
+            <p className="text-xs text-alert font-bold mt-1">
+              Cette chambre n’est plus disponible pour les dates choisies. Sélectionnez-en une autre.
+            </p>
+          )}
+          {selectedAvailableRoom && (
+            <p className="text-xs text-ink-muted mt-1">
+              La demande sera envoyée à l’hôtel pour confirmation de cette chambre.
+            </p>
+          )}
+        </div>
       )}
 
       {showAdminExtras && (
@@ -493,7 +538,8 @@ export default function ReservationBookingForm({
           saving
           || Boolean(capacityError)
           || priceUnavailable
-          || (availability && !availability.available_count)
+          || (mode === 'public' && publicRoomUnavailable)
+          || (mode !== 'public' && availability && !availability.available_count)
           || (estimatedTotal > 0 && !isValidBurundiPayPhone(form.payer_phone))
         }
         className="w-full py-3 rounded-xl bg-primary text-surface font-bold border-2 border-accent disabled:opacity-50"

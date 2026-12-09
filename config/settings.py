@@ -287,6 +287,7 @@ REST_FRAMEWORK = {
         'appointment_create': '20/hour',
         'business_registration': '3/hour',
         'burundipay': '10/min',
+        'consent_choice': '20/hour',
     },
     'EXCEPTION_HANDLER': 'config.exceptions.api_exception_handler',
 }
@@ -398,13 +399,14 @@ if SENTRY_DSN:
     )
 
 # --- Cache Redis ---
-REDIS_HOST = os.environ.get('REDIS_HOST', 'redis' if not DEBUG else 'localhost')
+# Utiliser 'redis' quand on est dans Docker (même en DEBUG pour le développement)
+REDIS_HOST = os.environ.get('REDIS_HOST', 'redis')
 REDIS_PORT = os.environ.get('REDIS_PORT', '6379')
 REDIS_DB = os.environ.get('REDIS_DB', '0')
 
 CACHES = {
     'default': {
-        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'BACKEND': 'django_redis.cache.RedisCache',
         'LOCATION': f'redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}',
         'OPTIONS': {
             'CLIENT_CLASS': 'django_redis.client.DefaultClient',

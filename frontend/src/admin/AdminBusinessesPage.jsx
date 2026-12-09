@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Filter, CheckCircle2, Mail, Plus, X, Edit, Trash2, Power, Star, ShieldCheck, Utensils, FileSpreadsheet, ShieldAlert, AlertTriangle, Eye, Crown, Download } from 'lucide-react';
+import { Search, Filter, CheckCircle2, Mail, Plus, X, Edit, Trash2, Power, Star, ShieldCheck, Utensils, FileSpreadsheet, ShieldAlert, Eye, Crown, Download } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../shared/api';
 import BusinessDetailsModal from '../shared/components/BusinessDetailsModal';
@@ -12,6 +12,7 @@ import BusinessRegistrationForm, {
 import SectorAnalyticsWidget from './SectorAnalyticsWidget';
 import BusinessCSVImporter from './BusinessCSVImporter';
 import AdminModerationModal from './AdminModerationModal';
+import StatusBadge from '../shared/components/StatusBadge';
 import { normalizeWebsiteUrl } from '../shared/websiteUrl';
 import { isLodgingBusiness } from '../auth/roleAccess';
 
@@ -227,18 +228,6 @@ export default function AdminBusinessesPage() {
     }
   };
 
-  const getStatusBadgeStyle = (business) => {
-    if (business.verification_status === 'PENDING') {
-      return 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-300';
-    }
-    if (business.verification_status === 'REJECTED') {
-      return 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 border border-red-200';
-    }
-    return business.is_active 
-      ? 'bg-green-100 text-green-700 dark:bg-success/20 dark:text-green-100'
-      : 'bg-clay-100 text-clay-600 dark:bg-error/20 dark:text-red-200';
-  };
-
   const filteredBusinesses = businesses.filter(business => {
     const matchesSearch = business.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
       (business.owner_email && business.owner_email.toLowerCase().includes(searchTerm.toLowerCase()));
@@ -365,6 +354,15 @@ export default function AdminBusinessesPage() {
                 filteredBusinesses.map((business) => {
                   const primaryCatName = business.primary_category_name || business.category_name || "Non spécifiée";
                   const attrs = business.extra_attributes || {};
+                  const displayStatus = business.verification_status === 'PENDING'
+                    || business.verification_status === 'REJECTED'
+                    ? business.verification_status
+                    : business.is_active ? 'APPROVED' : 'SUSPENDED';
+                  const displayStatusLabel = displayStatus === 'PENDING'
+                    ? 'En attente modération'
+                    : displayStatus === 'REJECTED'
+                      ? 'Rejeté'
+                      : business.is_active ? 'Actif & Approuvé' : 'Suspendu';
 
                   return (
                     <tr key={business.id} className="hover:bg-green-50/50 dark:hover:bg-white/5 transition-colors group">
@@ -440,12 +438,7 @@ export default function AdminBusinessesPage() {
                       {/* Verification Status Column */}
                       <td className="px-6 py-4">
                         <div className="space-y-1">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-wide ${getStatusBadgeStyle(business)}`}>
-                            {business.verification_status === 'PENDING' && <AlertTriangle className="w-3 h-3 text-amber-600" />}
-                            {business.verification_status === 'PENDING' ? 'En attente modération' :
-                             business.verification_status === 'REJECTED' ? 'Rejeté' :
-                             business.is_active ? 'Actif & Approuvé' : 'Suspendu'}
-                          </span>
+                          <StatusBadge status={displayStatus} label={displayStatusLabel} className="tracking-wide" />
                           {business.subscription && (
                             <div className={`text-[11px] font-medium ${business.subscription.is_blocked ? 'text-amber-700' : 'text-teal-700'}`}>
                               Abo : {business.subscription.status_display || business.subscription.status}

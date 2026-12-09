@@ -36,6 +36,11 @@ urlpatterns = [
     ),
     path('public/hotels/', views.public_hotels, name='hotel-public-list'),
     path('public/hotels/<uuid:hotel_id>/', views.public_hotel_detail, name='hotel-public-detail'),
+    path(
+        'public/hotels/<uuid:hotel_id>/rooms/<uuid:room_id>/',
+        views.public_room_detail,
+        name='hotel-public-room-detail',
+    ),
     path('public/hotels/<uuid:hotel_id>/availability/', views.public_availability, name='hotel-public-availability'),
     path('public/hotels/<uuid:hotel_id>/book/', views.public_book, name='hotel-public-book'),
     path(

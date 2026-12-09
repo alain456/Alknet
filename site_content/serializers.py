@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import SiteSettings, FooterLink, Partner, ContentPage, ContactMessage
+from .models import SiteSettings, FooterLink, Partner, ContentPage, ContactMessage, ConsentChoice
 
 
 class SiteSettingsSerializer(serializers.ModelSerializer):
@@ -93,3 +93,28 @@ class ContactMessageAdminSerializer(serializers.ModelSerializer):
             "ip_address", "created_at", "updated_at",
             "reply_body", "replied_at", "replied_by",
         )
+
+
+class ConsentChoiceCreateSerializer(serializers.Serializer):
+    event_id = serializers.UUIDField()
+    choice = serializers.ChoiceField(choices=ConsentChoice.CHOICES)
+    visitor_id = serializers.UUIDField()
+    policy_version = serializers.CharField(max_length=32, default="1")
+
+
+class ConsentChoiceAdminSerializer(serializers.ModelSerializer):
+    user_email = serializers.EmailField(source="user.email", read_only=True, allow_null=True)
+    user_name = serializers.SerializerMethodField()
+    user_role = serializers.CharField(source="user.role", read_only=True, allow_null=True)
+
+    class Meta:
+        model = ConsentChoice
+        fields = (
+            "id", "user_email", "user_name", "user_role", "visitor_id",
+            "choice", "policy_version", "created_at",
+        )
+
+    def get_user_name(self, obj):
+        if not obj.user:
+            return ""
+        return obj.user.get_full_name()

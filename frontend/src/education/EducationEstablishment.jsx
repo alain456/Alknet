@@ -118,6 +118,20 @@ function tuitionLines(tuition) {
 function ProgramCard({ program }) {
   const options = Array.isArray(program.options) ? program.options : [];
   const cycle = universityLevelLabel(program.level, program.level_label);
+  const details = [
+    program.degree_type_label,
+    program.degree_awarded && `Diplôme : ${program.degree_awarded}`,
+    program.credits != null && `${program.credits} crédits`,
+    program.admission_selectivity_label && `Admission : ${program.admission_selectivity_label}`,
+    program.language_of_instruction && `Langue(s) : ${program.language_of_instruction}`,
+    program.entry_level && `Niveau d’entrée : ${program.entry_level}`,
+    program.exit_level && `Niveau de sortie : ${program.exit_level}`,
+    program.semester_organization && `Organisation : ${program.semester_organization}`,
+    program.main_subjects && `Matières : ${program.main_subjects}`,
+    program.admission_conditions && `Conditions : ${program.admission_conditions}`,
+    program.career_outlook && `Débouchés : ${program.career_outlook}`,
+    program.internship_details && `Stages : ${program.internship_details}`,
+  ].filter(Boolean);
   return (
     <div className="rounded-xl bg-surface px-3 py-2">
       <p className="text-sm font-bold text-ink">{programHeadline(program.title, cycle)}</p>
@@ -133,6 +147,14 @@ function ProgramCard({ program }) {
           {program.level === 'MASTER' && <li className="text-xs text-ink-muted">Parcours</li>}
           {options.map((name) => <li key={name}>{name}</li>)}
         </ul>
+      )}
+      {details.length > 0 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-sm font-bold text-primary">Détails du programme</summary>
+          <ul className="mt-2 space-y-1 text-xs text-ink-muted">
+            {details.map((detail) => <li key={detail}>{detail}</li>)}
+          </ul>
+        </details>
       )}
       {program.tuition_display?.source === 'programme' && (
         <TuitionReveal
@@ -432,10 +454,16 @@ export default function EducationEstablishment() {
             {profile.short_description && (
               <p className="mt-4 max-w-lg text-base text-white/90">{profile.short_description}</p>
             )}
-            {profile.boarding_regime_label && (
-              <p className="mt-2 text-sm font-semibold text-white">
-                Régime : {profile.boarding_regime_label}
-              </p>
+            {(business.category_slug === 'ecole' || profile.establishment_type === 'SCHOOL') && (
+              <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/15 px-4 py-2 text-sm font-bold text-white backdrop-blur-sm">
+                <span>Régimes de l’école</span>
+                <span aria-hidden="true">•</span>
+                <span>
+                  {(profile.school_regimes || []).length
+                    ? profile.school_regimes.map((regime) => regime.name).join(' · ')
+                    : 'Aucun régime publié'}
+                </span>
+              </div>
             )}
             <div className="mt-6 flex flex-wrap gap-3">
               <a href="#informations" className="pointer-events-auto inline-flex items-center px-5 py-2.5 rounded-full bg-accent text-ink text-sm font-bold">
@@ -533,6 +561,90 @@ export default function EducationEstablishment() {
 
       <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-8 grid lg:grid-cols-3 gap-5 items-start">
         <div className="lg:col-span-2 space-y-5">
+      {(business.category_slug === 'ecole' || profile.establishment_type === 'SCHOOL') && (
+        <Section icon={GraduationCap} title="Régimes de l’école">
+          {(profile.school_regimes || []).length === 0 ? (
+            <p className="text-sm text-ink-muted">Cette école n’a pas encore publié ses régimes.</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {profile.school_regimes.map((regime) => (
+                <article key={regime.id} className="rounded-xl border border-border bg-white p-4">
+                  <h3 className="font-bold text-ink">{regime.name}</h3>
+                  {regime.description && <p className="mt-2 whitespace-pre-line text-sm text-ink-muted">{regime.description}</p>}
+                  {(regime.housing || regime.meals || regime.schedule
+                    || regime.registration_fee_bif != null || regime.monthly_fee_bif != null
+                    || regime.housing_included || regime.housing_fee_bif != null
+                    || regime.meals_included || regime.meals_fee_bif != null
+                    || regime.conditions) && (
+                    <dl className="mt-3 space-y-2 text-sm">
+                      {regime.registration_fee_bif != null && (
+                        <div>
+                          <dt className="font-semibold text-ink">Frais d’inscription</dt>
+                          <dd className="text-ink-muted">{Number(regime.registration_fee_bif).toLocaleString('fr-BI')} BIF</dd>
+                        </div>
+                      )}
+                      {regime.monthly_fee_bif != null && (
+                        <div>
+                          <dt className="font-semibold text-ink">Frais mensuels</dt>
+                          <dd className="text-ink-muted">{Number(regime.monthly_fee_bif).toLocaleString('fr-BI')} BIF</dd>
+                        </div>
+                      )}
+                      {regime.housing && (
+                        <div>
+                          <dt className="font-semibold text-ink">Hébergement</dt>
+                          <dd className="whitespace-pre-line text-ink-muted">{regime.housing}</dd>
+                        </div>
+                      )}
+                      {regime.housing_included && (
+                        <div>
+                          <dt className="font-semibold text-ink">Coût de l’hébergement</dt>
+                          <dd className="text-ink-muted">Inclus dans les frais mensuels</dd>
+                        </div>
+                      )}
+                      {regime.housing_fee_bif != null && (
+                        <div>
+                          <dt className="font-semibold text-ink">Coût séparé de l’hébergement</dt>
+                          <dd className="text-ink-muted">{Number(regime.housing_fee_bif).toLocaleString('fr-BI')} BIF</dd>
+                        </div>
+                      )}
+                      {regime.meals && (
+                        <div>
+                          <dt className="font-semibold text-ink">Repas</dt>
+                          <dd className="whitespace-pre-line text-ink-muted">{regime.meals}</dd>
+                        </div>
+                      )}
+                      {regime.meals_included && (
+                        <div>
+                          <dt className="font-semibold text-ink">Coût des repas</dt>
+                          <dd className="text-ink-muted">Inclus dans les frais mensuels</dd>
+                        </div>
+                      )}
+                      {regime.meals_fee_bif != null && (
+                        <div>
+                          <dt className="font-semibold text-ink">Coût séparé des repas</dt>
+                          <dd className="text-ink-muted">{Number(regime.meals_fee_bif).toLocaleString('fr-BI')} BIF</dd>
+                        </div>
+                      )}
+                      {regime.schedule && (
+                        <div>
+                          <dt className="font-semibold text-ink">Horaires / fréquence</dt>
+                          <dd className="whitespace-pre-line text-ink-muted">{regime.schedule}</dd>
+                        </div>
+                      )}
+                      {regime.conditions && (
+                        <div>
+                          <dt className="font-semibold text-ink">Conditions particulières</dt>
+                          <dd className="whitespace-pre-line text-ink-muted">{regime.conditions}</dd>
+                        </div>
+                      )}
+                    </dl>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </Section>
+      )}
       {business.category_slug === 'universite' && (
         <Section icon={GraduationCap} title="Facultés et programmes">
           {offer.units.length === 0 && offer.programs.length === 0 ? (
@@ -570,6 +682,13 @@ export default function EducationEstablishment() {
                         {campaign.academic_year} · {campaign.opens_on} → {campaign.closes_on}
                         {fee ? ` · ${fee}` : ''}
                       </p>
+                      {campaign.capacity_summary && (
+                        <p className="text-sm text-ink-muted">
+                          {campaign.capacity_summary.seats == null
+                            ? `${campaign.capacity_summary.held} dossier${campaign.capacity_summary.held === 1 ? '' : 's'} retenu${campaign.capacity_summary.held === 1 ? '' : 's'} · capacité sans limite`
+                            : `${campaign.capacity_summary.remaining} place${campaign.capacity_summary.remaining === 1 ? '' : 's'} restante${campaign.capacity_summary.remaining === 1 ? '' : 's'} sur ${campaign.capacity_summary.seats}`}
+                        </p>
+                      )}
                       {closed && <p className="text-sm text-ink-muted">Inscriptions closes</p>}
                       {upcoming && <p className="text-sm text-ink-muted">Ouverture le {campaign.opens_on}</p>}
                     </div>

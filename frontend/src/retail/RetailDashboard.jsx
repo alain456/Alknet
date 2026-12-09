@@ -5,6 +5,7 @@ import {
   AlertTriangle, CheckCircle2, XCircle, Plus, ClipboardList, Ban, Power,
 } from 'lucide-react';
 import retailService, { ORDER_STATUS_LABELS } from './retailService';
+import StatusBadge from '../shared/components/StatusBadge';
 
 const money = (n) => `${Number(n || 0).toLocaleString('fr-BI')} BIF`;
 
@@ -74,15 +75,15 @@ export default function RetailDashboard({ clientMode = false }) {
   const ordersOpen = data.is_open_for_orders !== false;
 
   return (
-    <div className="space-y-6">
+    <div className="admin-dashboard-theme space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-gradient-to-r from-primary to-secondary p-6 rounded-2xl text-white shadow-lg">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-green-100 text-xs font-semibold mb-2">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-white/75 text-xs font-semibold mb-2">
             <LayoutDashboard className="w-3.5 h-3.5 text-accent" /> Pharmacie de détail
           </div>
           <h1 className="text-2xl font-bold">Tableau de bord</h1>
-          <p className="text-green-100 text-sm mt-1">{data.business_name}</p>
-          <p className="text-xs text-green-100/90 mt-2">
+          <p className="text-white/80 text-sm mt-1">{data.business_name}</p>
+          <p className="text-xs text-white/75 mt-2">
             {ordersOpen
               ? 'Les patients peuvent envoyer des commandes.'
               : 'Nouvelles commandes bloquées — le catalogue reste visible.'}
@@ -157,8 +158,9 @@ function RecentOrders({ orders, base }) {
               <Link to={`${base}/${o.id}`} className="flex justify-between gap-3 text-sm hover:bg-paper rounded-lg px-2 py-2">
                 <div>
                   <div className="font-semibold text-primary">{o.reference || '—'}</div>
-                  <div className="text-xs text-ink-muted">
-                    {o.patient_name || 'Patient'} · {ORDER_STATUS_LABELS[o.status] || o.status}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                    <span>{o.patient_name || 'Patient'}</span>
+                    <StatusBadge status={o.status} label={ORDER_STATUS_LABELS[o.status] || o.status} />
                   </div>
                 </div>
                 <div className="font-bold text-ink whitespace-nowrap">{money(o.total_amount)}</div>

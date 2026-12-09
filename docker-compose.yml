@@ -14,8 +14,11 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       POSTGRES_DB: isoko_hub_db
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
     depends_on:
       - db
+      - redis
 
   proxy:
     image: nginx:1.27-alpine

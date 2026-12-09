@@ -21,6 +21,7 @@ import AdminLayout from './layouts/AdminLayout';
 
 const load_public = () => import('./zones/public.js');
 const SearchResultsPage = lazyPage(() => load_public().then((m) => ({ default: m.SearchResultsPage })));
+const TrendingPage = lazyPage(() => load_public().then((m) => ({ default: m.TrendingPage })));
 const ServicesPage = lazyPage(() => load_public().then((m) => ({ default: m.ServicesPage })));
 const BusinessesPage = lazyPage(() => load_public().then((m) => ({ default: m.BusinessesPage })));
 const JobsPage = lazyPage(() => load_public().then((m) => ({ default: m.JobsPage })));
@@ -79,6 +80,7 @@ const HotelClientReschedules = lazyPage(() => load_hotel().then((m) => ({ defaul
 const HotelStaffLayout = lazyPage(() => load_hotel().then((m) => ({ default: m.HotelStaffLayout })));
 const PublicHotels = lazyPage(() => load_hotel().then((m) => ({ default: m.PublicHotels })));
 const PublicHotelBook = lazyPage(() => load_hotel().then((m) => ({ default: m.PublicHotelBook })));
+const PublicHotelRoom = lazyPage(() => load_hotel().then((m) => ({ default: m.PublicHotelRoom })));
 const HotelCalendar = lazyPage(() => load_hotel().then((m) => ({ default: m.HotelCalendar })));
 const load_restaurant = () => import('./zones/restaurant.js');
 const RestaurantDashboard = lazyPage(() => load_restaurant().then((m) => ({ default: m.RestaurantDashboard })));
@@ -144,6 +146,7 @@ const AdminPaymentsPage = lazyPage(() => load_admin().then((m) => ({ default: m.
 const AdminLocationsPage = lazyPage(() => load_admin().then((m) => ({ default: m.AdminLocationsPage })));
 const AdminSettingsPage = lazyPage(() => load_admin().then((m) => ({ default: m.AdminSettingsPage })));
 const AdminAuditLogsPage = lazyPage(() => load_admin().then((m) => ({ default: m.AdminAuditLogsPage })));
+const AdminPrivacyConsentsPage = lazyPage(() => load_admin().then((m) => ({ default: m.AdminPrivacyConsentsPage })));
 const AdminCmsPage = lazyPage(() => load_admin().then((m) => ({ default: m.AdminCmsPage })));
 const AdminPlatformRolesPage = lazyPage(() => load_admin().then((m) => ({ default: m.AdminPlatformRolesPage })));
 const AdminModerationPage = lazyPage(() => load_admin().then((m) => ({ default: m.AdminModerationPage })));
@@ -182,6 +185,7 @@ function App() {
           <Route path="/" element={<PublicLayout />}>
             <Route index element={<TenantHome />} />
             <Route path="search" element={<SearchResultsPage />} />
+            <Route path="trending" element={<TrendingPage />} />
             <Route path="services" element={<ServicesPage />} />
             <Route path="services/providers/:id" element={<PublicProvider />} />
             <Route path="services/offers/:id" element={<PublicServiceOffer />} />
@@ -201,6 +205,7 @@ function App() {
             <Route path="hospital/book-appointment" element={<PublicAppointmentBooking />} />
             <Route path="hotels" element={<PublicHotels />} />
             <Route path="hotels/:id/historique" element={<BusinessClientHistoryPage />} />
+            <Route path="hotels/:id/rooms/:roomId" element={<PublicHotelRoom />} />
             <Route path="hotels/:id" element={<PublicHotelBook />} />
             <Route path="restaurants" element={<PublicRestaurants />} />
             <Route path="restaurants/:id/historique" element={<BusinessClientHistoryPage />} />
@@ -532,6 +537,7 @@ function App() {
               <Route path="support" element={<AdminSupportPage />} />
               <Route path="hotels" element={<AdminHotelsPage />} />
               <Route path="audit-logs" element={<AdminAuditLogsPage />} />
+              <Route path="privacy-consents" element={<AdminPrivacyConsentsPage />} />
               <Route path="cms" element={<AdminCmsPage />} />
               <Route path="settings" element={<AdminSettingsPage />} />
             </Route>
@@ -545,4 +551,3 @@ function App() {
 }
 
 export default App;
-

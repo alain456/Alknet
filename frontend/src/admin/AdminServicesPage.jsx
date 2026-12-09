@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Download, Briefcase, Tag, CheckCircle2, XCircle, Clock, Power } from 'lucide-react';
+import { Search, Download, Briefcase, Tag, Power } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../shared/api';
+import StatusBadge from '../shared/components/StatusBadge';
 
 const normalize = (data) => (Array.isArray(data) ? data : data?.results || []);
 
@@ -83,28 +84,12 @@ export default function AdminServicesPage() {
     }
   };
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'ACTIVE':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-green-100 text-green-700">
-            <CheckCircle2 className="w-3 h-3" /> Actif
-          </span>
-        );
-      case 'SUSPENDED':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-red-50 text-error">
-            <XCircle className="w-3 h-3" /> Suspendu
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-paper text-ink-muted border border-border">
-            <Clock className="w-3 h-3" /> Brouillon
-          </span>
-        );
-    }
-  };
+  const getStatusBadge = (status) => (
+    <StatusBadge
+      status={status}
+      label={status === 'ACTIVE' ? 'Actif' : status === 'SUSPENDED' ? 'Suspendu' : 'Brouillon'}
+    />
+  );
 
   const groups = useMemo(() => {
     const byProvider = new Map();

@@ -361,6 +361,158 @@ class PublicClientSearchTests(TestCase):
         close = next(row for row in response.data['groups']['businesses'] if row['title'] == 'Grill proche')
         self.assertIn('km', close['location'])
 
+    def test_search_combines_discovery_filters(self):
+        from services.models import Service
+
+        owner = User.objects.create_user(email='service-filter@test.bi', password='Pass123456!', role='BUSINESS_OWNER')
+        category = BusinessCategory.objects.create(
+            name='Services à domicile', slug='services-domicile-search', module='services',
+        )
+        business = Business.objects.create(
+            owner=owner,
+            primary_category=category,
+            name='Aide Chez Vous',
+            province='Bujumbura Mairie',
+            commune='Mukaza',
+            latitude=-3.382,
+            longitude=29.364,
+            verification_status='APPROVED',
+            is_active=True,
+        )
+        Service.objects.create(
+            business=business,
+            title='Aide à domicile',
+            description='Accompagnement quotidien',
+            price=25000,
+            availability='Lundi-Vendredi 8h-17h',
+            rating=4.8,
+            reviews_count=10,
+            status='ACTIVE',
+        )
+
+        response = APIClient().get('/api/v1/businesses/search/', {
+            'q': 'aide domicile',
+            'province': 'Bujumbura Mairie',
+            'commune': 'Mukaza',
+            'sector': 'services',
+            'available': '1',
+            'min_price': '20000',
+            'max_price': '30000',
+            'min_rating': '4',
+            'max_distance': '10',
+            'lat': '-3.382',
+            'lng': '29.364',
+        })
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        results = response.data['groups']['services']
+        self.assertEqual([row['title'] for row in results], ['Aide à domicile'])
+        self.assertEqual(results[0]['reviews_count'], 10)
+        self.assertTrue(results[0]['available'])
+        self.assertEqual(results[0]['commune'], 'Mukaza')
+        self.assertIn('services', [item['value'] for item in response.data['filter_options']['sectors']])
+
+    def test_search_exposes_filter_options_before_any_query(self):
+        response = APIClient().get('/api/v1/businesses/search/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        self.assertIn('Bujumbura Mairie', response.data['filter_options']['provinces'])
+        self.assertIn('Mukaza', response.data['filter_options']['communes'])
+
+    def test_search_returns_public_jobs_rooms_and_open_appointment_slots(self):
+        from datetime import time
+
+        from hospital.models import AppointmentSlot, MedicalService
+        from hotel.models import Room, RoomType
+        from offers.models import Offer
+
+        owner = User.objects.create_user(email='mixed-search@test.bi', password='Pass123456!', role='BUSINESS_OWNER')
+        hospital_category = BusinessCategory.objects.create(
+            name='Clinique', slug='clinique-mixed-search', module='hospital',
+        )
+        hospital = Business.objects.create(
+            owner=owner, primary_category=hospital_category, name='Clinique Mukaza',
+            province='Bujumbura Mairie', commune='Mukaza', verification_status='APPROVED', is_active=True,
+        )
+        doctor_user = User.objects.create_user(
+            email='doctor-mixed-search@test.bi', password='Pass123456!', role='PROFESSIONAL',
+            first_name='Aline', last_name='Niyonzima',
+        )
+        doctor = DoctorProfile.objects.create(
+            user=doctor_user, hospital=hospital, medical_license_number='MIXED-SEARCH-001',
+        )
+        medical_service = MedicalService.objects.create(
+            hospital=hospital, name='Bilan basal', indicative_cost=12000, currency='BIF',
+        )
+        AppointmentSlot.objects.create(
+            hospital=hospital, doctor=doctor, title='Consultation générale',
+            service=medical_service,
+            slot_date=timezone.localdate(), start_time=time(10, 0), end_time=time(10, 30),
+            max_patients=2, status='OPEN', is_active=True,
+        )
+
+        hotel_category = BusinessCategory.objects.create(
+            name='Hôtel', slug='hotel-mixed-search', module='hotel',
+        )
+        hotel = Business.objects.create(
+            owner=owner, primary_category=hotel_category, name='Hôtel Gitega',
+            province='Gitega', commune='Gitega', verification_status='APPROVED', is_active=True,
+        )
+        room_type = RoomType.objects.create(hotel=hotel, name='Suite familiale', base_price=80000)
+        Room.objects.create(hotel=hotel, room_type=room_type, number='001', operational_status='RESERVED')
+        available_room = Room.objects.create(hotel=hotel, room_type=room_type, number='101')
+
+        Offer.objects.create(
+            business=hospital, title='Infirmier généraliste', description='Poste ouvert',
+            offer_type='FULL_TIME', status='OPEN', location='Mukaza',
+        )
+
+        response = APIClient().get('/api/v1/businesses/search/', {'province': 'Bujumbura Mairie'})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        groups = response.data['groups']
+        self.assertTrue(groups['appointments'])
+        self.assertTrue(groups['jobs'])
+        self.assertFalse(groups['rooms'])
+        appointment = groups['appointments'][0]
+        self.assertNotIn('patient', appointment)
+        self.assertIn(f'hospital={hospital.id}', appointment['href'])
+        from urllib.parse import parse_qs, urlparse
+        job = groups['jobs'][0]
+        self.assertEqual(parse_qs(urlparse(job['href']).query).get('q'), ['Infirmier généraliste'])
+
+        suggestions = APIClient().get('/api/v1/businesses/search/suggest/', {'q': 'ba'})
+        self.assertEqual(suggestions.status_code, status.HTTP_200_OK, suggestions.content)
+
+        all_results = APIClient().get('/api/v1/businesses/search/', {'q': 'suite familiale'})
+        self.assertTrue(all_results.data['groups']['rooms'])
+        room_result = all_results.data['groups']['rooms'][0]
+        self.assertIn(str(hotel.id), room_result['href'])
+        self.assertIn(str(available_room.id), room_result['href'])
+
+    def test_trending_endpoint_returns_recent_and_reviewed_establishments(self):
+        from services.models import Service
+
+        owner = User.objects.create_user(email='trend-owner@test.bi', password='Pass123456!', role='BUSINESS_OWNER')
+        category = BusinessCategory.objects.create(
+            name='Services tendances', slug='services-trending', module='services',
+        )
+        business = Business.objects.create(
+            owner=owner, primary_category=category, name='Prestataire populaire',
+            province='Gitega', commune='Gitega', verification_status='APPROVED', is_active=True,
+        )
+        Service.objects.create(
+            business=business, title='Service noté', description='Avis vérifiés',
+            rating=4.7, reviews_count=8, status='ACTIVE',
+        )
+
+        response = APIClient().get('/api/v1/businesses/trending/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.content)
+        self.assertIn(str(business.id), [row['id'] for row in response.data['recent']])
+        popular = next(row for row in response.data['popular'] if row['id'] == str(business.id))
+        self.assertEqual(popular['reviews_count'], 8)
+
 
 class BurundiPayWebhookSecurityTests(TestCase):
     """

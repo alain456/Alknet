@@ -171,6 +171,17 @@ def normalize_enrollment_plan(raw):
             'section': section,
             'seats': seats,
         }
+        raw_regime_ids = item.get('regime_ids') or []
+        if not isinstance(raw_regime_ids, list):
+            raise ValidationError({
+                'enrollment_plan': 'Les régimes associés à une classe doivent être une liste.',
+            })
+        regime_ids = []
+        for regime_id in raw_regime_ids:
+            regime_id = str(regime_id).strip()
+            if regime_id and regime_id not in regime_ids:
+                regime_ids.append(regime_id)
+        row['regime_ids'] = regime_ids
         label = str(item.get('label') or '').strip()
         if label:
             row['label'] = label[:120]
@@ -310,11 +321,20 @@ def _slot_queryset(campaign, track, ecofo_year='', post_section='', post_year=''
     return qs
 
 
+SEAT_HOLDING_STATUSES = (
+    'ENVOYEE',
+    'EN_INSTRUCTION',
+    'COMPLEMENT_DEMANDE',
+    'ACCEPTEE',
+    'CONFIRMEE',
+)
+
+
 def count_applications_for_slot(campaign, track, ecofo_year='', post_section='', post_year=''):
-    """Seules les inscriptions acceptées tiennent une place."""
+    """Les dossiers soumis occupent une place jusqu'à leur refus."""
     return _slot_queryset(
         campaign, track, ecofo_year, post_section, post_year,
-    ).filter(status__in=('ACCEPTEE', 'CONFIRMEE')).count()
+    ).filter(status__in=SEAT_HOLDING_STATUSES).count()
 
 
 def seat_summary_for_campaign(campaign):
@@ -358,12 +378,27 @@ def seat_summary_for_campaign(campaign):
             'accepted': accepted,
             'waiting': waiting,
             'remaining': max(0, seats - held),
+            'regimes': _public_regimes_for_plan_row(campaign, row),
         })
     return rows
 
 
+def _public_regimes_for_plan_row(campaign, row):
+    regime_ids = row.get('regime_ids') or []
+    if not regime_ids:
+        return []
+    from .models import SchoolRegime
+    from .serializers import SchoolRegimeSerializer
+
+    regimes = SchoolRegime.objects.filter(
+        business_id=campaign.business_id,
+        id__in=regime_ids,
+    )
+    return SchoolRegimeSerializer(regimes, many=True).data
+
+
 def slot_is_full(campaign, track, ecofo_year='', post_section='', post_year=''):
-    """True si le plan a un plafond et qu’il est atteint. Les refus et la liste d’attente ne tiennent pas de place."""
+    """True si le plan a un plafond et que les dossiers soumis occupent les places."""
     row = find_plan_row(campaign, track, ecofo_year, post_section, post_year)
     if row is None:
         if not normalize_enrollment_plan(getattr(campaign, 'enrollment_plan', None) or []):

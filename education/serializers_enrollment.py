@@ -5,13 +5,14 @@ from .serializers import LabeledItemSerializer
 
 from .models import (
     AdmissionCampaign, EducationFee, EducationFeePayment, EducationProgram,
-    EnrollmentApplication, EnrollmentDocument,
+    EnrollmentApplication, EnrollmentDocument, SchoolRegime,
 )
 from .school_enrollment_docs import (
     TRACK_ECOFO, TRACK_POST,
     documents_for_track, merge_optional_documents, normalize_extra_criteria, track_label,
 )
 from .school_years import (
+    SEAT_HOLDING_STATUSES,
     enrollment_options_for_campaign,
     open_tracks_from_plan,
     validate_enrollment_plan_against_profile,
@@ -42,6 +43,7 @@ class AdmissionCampaignSerializer(serializers.ModelSerializer):
     enrollment_options = serializers.SerializerMethodField()
     enrollment_fee = serializers.SerializerMethodField()
     seat_summary = serializers.SerializerMethodField()
+    capacity_summary = serializers.SerializerMethodField()
     study_years = serializers.SerializerMethodField()
     program_options = serializers.SerializerMethodField()
     identity_document_label = serializers.SerializerMethodField()
@@ -57,7 +59,8 @@ class AdmissionCampaignSerializer(serializers.ModelSerializer):
             'regulatory_requirements', 'required_documents', 'open_tracks', 'enrollment_plan',
             'extra_criteria',
             'documents_by_track', 'post_sections', 'enrollment_options', 'enrollment_fee',
-            'seat_summary', 'study_years', 'program_options', 'identity_document_label',
+            'seat_summary', 'capacity_summary', 'available_seats',
+            'study_years', 'program_options', 'identity_document_label',
             'establishment_id',
             'fee_label', 'fee_amount_bif', 'fee_mode', 'is_public', 'open_today',
             'year_start', 'year_break_start', 'year_break_end', 'year_exam_start', 'year_deliberation',
@@ -77,6 +80,23 @@ class AdmissionCampaignSerializer(serializers.ModelSerializer):
             business = education_tenant_business(request.user)
 
         is_university = program is not None and is_university_business(business)
+        if 'available_seats' in attrs:
+            if not is_university:
+                raise serializers.ValidationError({
+                    'available_seats': 'La capacité s’applique uniquement aux campagnes universitaires.',
+                })
+            capacity = attrs['available_seats']
+            if capacity is not None and self.instance is not None:
+                held = EnrollmentApplication.objects.filter(
+                    campaign=self.instance,
+                    status__in=SEAT_HOLDING_STATUSES,
+                ).count()
+                if capacity < held:
+                    raise serializers.ValidationError({
+                        'available_seats': (
+                            f'La capacité ne peut pas être inférieure aux {held} dossiers déjà retenus.'
+                        ),
+                    })
         if program and year and not is_university:
             taken = AdmissionCampaign.objects.filter(program=program, academic_year=year)
             if self.instance is not None:
@@ -117,6 +137,30 @@ class AdmissionCampaignSerializer(serializers.ModelSerializer):
 
             attrs['enrollment_plan'] = plan
             attrs['open_tracks'] = open_tracks_from_plan(plan)
+            regime_ids = {
+                regime_id
+                for row in plan
+                for regime_id in row.get('regime_ids', [])
+            }
+            if regime_ids:
+                try:
+                    expected = {
+                        SchoolRegime._meta.pk.to_python(item) for item in regime_ids
+                    }
+                    found = set(
+                        SchoolRegime.objects.filter(
+                            business=business,
+                            id__in=regime_ids,
+                        ).values_list('id', flat=True)
+                    )
+                except (DjangoValidationError, TypeError, ValueError):
+                    raise serializers.ValidationError({
+                        'enrollment_plan': 'Identifiant de régime invalide.',
+                    })
+                if found != expected:
+                    raise serializers.ValidationError({
+                        'enrollment_plan': 'Chaque régime associé doit appartenir à cette école.',
+                    })
 
             self._choose_fee(
                 attrs, year,
@@ -285,6 +329,12 @@ class AdmissionCampaignSerializer(serializers.ModelSerializer):
         from .school_years import seat_summary_for_campaign
         return seat_summary_for_campaign(obj)
 
+    def get_capacity_summary(self, obj):
+        if not obj.program_id or not is_university_business(obj.business):
+            return None
+        from .enrollment import university_capacity_summary
+        return university_capacity_summary(obj)
+
     def get_open_today(self, obj):
         from django.utils import timezone
         return obj.is_open_on(timezone.localdate())
@@ -370,6 +420,7 @@ class EnrollmentDocumentSerializer(serializers.ModelSerializer):
 
 class EnrollmentApplicationSerializer(serializers.ModelSerializer):
     program_title = serializers.SerializerMethodField()
+    school_regime_name = serializers.CharField(source='school_regime.name', read_only=True, default='')
     academic_year = serializers.CharField(source='campaign.academic_year', read_only=True)
     applicant_email = serializers.SerializerMethodField()
     required_documents = serializers.SerializerMethodField()
@@ -386,6 +437,7 @@ class EnrollmentApplicationSerializer(serializers.ModelSerializer):
         model = EnrollmentApplication
         fields = [
             'id', 'business', 'campaign', 'program_title', 'academic_year',
+            'school_regime', 'school_regime_name',
             'applicant', 'applicant_email', 'student_name', 'student_email', 'student_phone',
             'birth_date', 'gender', 'previous_school', 'student_address',
             'guardian_name', 'guardian_phone', 'guardian_link',
@@ -495,6 +547,28 @@ class EnrollmentApplicationSerializer(serializers.ModelSerializer):
         attrs['post_section'] = post_section
         attrs['post_year'] = post_year
         attrs['_computed_documents'] = docs
+        if campaign.program_id is None:
+            from .school_years import find_plan_row
+            row = find_plan_row(campaign, track, ecofo_year, post_section, post_year)
+            allowed_regime_ids = {
+                str(item) for item in (row or {}).get('regime_ids', [])
+            }
+            regime = attrs.get('school_regime', getattr(self.instance, 'school_regime', None))
+            if allowed_regime_ids and regime is None:
+                raise serializers.ValidationError({
+                    'school_regime': 'Choisissez un régime pour cette classe.',
+                })
+            if regime and (
+                regime.business_id != campaign.business_id
+                or str(regime.pk) not in allowed_regime_ids
+            ):
+                raise serializers.ValidationError({
+                    'school_regime': 'Ce régime n’est pas proposé pour la classe choisie.',
+                })
+        elif attrs.get('school_regime'):
+            raise serializers.ValidationError({
+                'school_regime': 'Un régime scolaire ne s’applique pas à cette formation.',
+            })
         return attrs
 
     def create(self, validated_data):

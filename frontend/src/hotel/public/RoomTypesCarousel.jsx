@@ -1,21 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, BedDouble, ImageOff } from 'lucide-react';
 
-function roomTypeSpecs(t) {
+function roomSpecs(room) {
   const parts = [];
-  if (t.capacity_adults != null) parts.push(`${t.capacity_adults} adulte(s)`);
-  if (t.capacity_children) parts.push(`${t.capacity_children} enfant(s)`);
-  if (t.bed_configuration) parts.push(t.bed_configuration);
-  if (t.surface_m2) parts.push(`${Number(t.surface_m2).toFixed(2)} m²`);
-  if (t.rooms_count != null) parts.push(`${t.rooms_count} chambre(s)`);
+  if (room.capacity_adults != null) parts.push(`${room.capacity_adults} adulte(s)`);
+  if (room.capacity_children) parts.push(`${room.capacity_children} enfant(s)`);
+  if (room.bed_configuration) parts.push(room.bed_configuration);
+  if (room.surface_m2) parts.push(`${Number(room.surface_m2).toFixed(2)} m²`);
   return parts.join(' · ');
 }
 
-function priceLabel(t, minRate, currency) {
+function priceLabel(room, minRate, currency) {
   if (minRate) {
     return `Dès ${Number(minRate.price_per_night).toLocaleString('fr-FR')} ${minRate.currency || currency}/nuit`;
   }
-  const base = Number(t.base_price) || 0;
+  const base = Number(room.base_price) || 0;
   if (base > 0) {
     return `Dès ${base.toLocaleString('fr-FR')} ${currency}/nuit`;
   }
@@ -23,18 +23,19 @@ function priceLabel(t, minRate, currency) {
 }
 
 /**
- * Carousel public des types de chambres (images + détails gérés par le manager).
+ * Carousel public des chambres physiques (images + détails gérés par le manager).
  */
 export default function RoomTypesCarousel({
-  roomTypes = [],
+  rooms = [],
   currency = 'BIF',
   minRateForType,
   onBook,
+  hotelId,
 }) {
   const scrollerRef = useRef(null);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const count = roomTypes.length;
+  const count = rooms.length;
 
   const scrollTo = (i) => {
     const el = scrollerRef.current;
@@ -87,7 +88,7 @@ export default function RoomTypesCarousel({
   }, [count]);
 
   if (!count) {
-    return <p className="text-sm text-ink-muted">Aucun type de chambre publié.</p>;
+    return <p className="text-sm text-ink-muted">Aucune chambre publiée.</p>;
   }
 
   return (
@@ -103,22 +104,22 @@ export default function RoomTypesCarousel({
         className="flex gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2 -mx-1 px-1 custom-scrollbar"
         style={{ scrollbarWidth: 'thin' }}
       >
-        {roomTypes.map((t) => {
-          const photos = Array.isArray(t.photos) ? t.photos.filter(Boolean) : [];
+        {rooms.map((room) => {
+          const photos = Array.isArray(room.photos) ? room.photos.filter(Boolean) : [];
           const cover = photos[0] || '';
-          const rate = typeof minRateForType === 'function' ? minRateForType(t.id) : null;
-          const category = (t.category || (Array.isArray(t.amenities) && t.amenities[0]) || '').trim();
-          const specs = roomTypeSpecs(t);
+          const rate = typeof minRateForType === 'function' ? minRateForType(room.room_type) : null;
+          const category = (room.category || '').trim();
+          const specs = roomSpecs(room);
 
           return (
             <article
-              key={t.id}
+              key={room.id}
               className="relative shrink-0 w-[min(100%,320px)] sm:w-[340px] aspect-[4/5] snap-center rounded-2xl overflow-hidden border-2 border-accent shadow-md group"
             >
               {cover ? (
                 <img
                   src={cover}
-                  alt={t.name}
+                  alt={`Chambre ${room.number}`}
                   className="absolute inset-0 w-full h-full object-cover transition duration-700 group-hover:scale-105"
                 />
               ) : (
@@ -153,11 +154,12 @@ export default function RoomTypesCarousel({
               <div className="absolute inset-x-0 bottom-0 p-5 z-10 space-y-2 text-white">
                 <div className="flex items-center gap-2 text-[#8fd4a8]">
                   <BedDouble className="w-4 h-4 shrink-0" />
-                  <span className="text-[11px] font-bold uppercase tracking-wider">Type de chambre</span>
+                  <span className="text-[11px] font-bold uppercase tracking-wider">Hébergement</span>
                 </div>
                 <h3 className="text-2xl font-extrabold tracking-tight leading-tight drop-shadow">
-                  {t.name}
+                  Chambre {room.number}
                 </h3>
+                <p className="text-sm font-bold text-white/90">{room.room_type_name}</p>
                 {specs ? (
                   <p className="text-sm font-medium text-white/90 leading-snug">
                     {specs}
@@ -166,23 +168,31 @@ export default function RoomTypesCarousel({
                 {category ? (
                   <p className="text-sm font-bold text-[#8fd4a8] capitalize">{category}</p>
                 ) : null}
-                {t.description ? (
-                  <p className="text-xs text-white/75 line-clamp-2 font-medium">{t.description}</p>
+                {room.description ? (
+                  <p className="text-xs text-white/75 line-clamp-2 font-medium">{room.description}</p>
                 ) : null}
                 <div className="flex items-end justify-between gap-3 pt-2">
                   <p className="text-base font-extrabold text-white">
-                    {priceLabel(t, rate, currency)}
+                    {priceLabel(room, rate, currency)}
                   </p>
                   {onBook && (
                     <button
                       type="button"
-                      onClick={() => onBook(t)}
+                      onClick={() => onBook(room)}
                       className="shrink-0 px-3.5 py-2 rounded-xl bg-accent hover:opacity-95 text-ink text-xs font-extrabold border border-ink/20 transition"
                     >
                       Réserver
                     </button>
                   )}
                 </div>
+                {hotelId && (
+                  <Link
+                    to={`/hotels/${hotelId}/rooms/${room.id}`}
+                    className="inline-flex text-xs font-bold text-white underline underline-offset-2"
+                  >
+                    Voir les détails
+                  </Link>
+                )}
               </div>
             </article>
           );
@@ -208,11 +218,11 @@ export default function RoomTypesCarousel({
             <ChevronRight className="w-5 h-5" />
           </button>
           <div className="flex justify-center gap-2 mt-4">
-            {roomTypes.map((t, i) => (
+            {rooms.map((room, i) => (
               <button
-                key={t.id}
+                key={room.id}
                 type="button"
-                aria-label={`Aller à ${t.name}`}
+                aria-label={`Aller à la chambre ${room.number}`}
                 onClick={() => scrollTo(i)}
                 className={`h-2 rounded-full transition-all ${
                   i === index ? 'w-6 bg-primary' : 'w-2 bg-accent/40 hover:bg-accent/70'

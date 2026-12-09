@@ -5,6 +5,7 @@ Deux régimes de lecture, jamais mélangés :
   * établissement : strictement le tenant, le super admin plateforme est exclu.
 """
 
+from django.db import transaction
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -19,7 +20,10 @@ from rest_framework.views import APIView
 from businesses.subscription import subscription_access_q
 
 from .audit import audit_education
-from .models import EducationProfile, EducationProgram, EducationUnit, PublicationStatus
+from .models import (
+    AdmissionCampaign, EducationProfile, EducationProgram, EducationUnit,
+    PublicationStatus, SchoolRegime,
+)
 from .throttling import EducationPublicThrottle
 from .school_tracks import remember_school_tracks
 from .permissions import (
@@ -45,6 +49,7 @@ from .serializers import (
     EducationProfileWriteSerializer,
     EducationProgramSerializer,
     EducationProgramWriteSerializer,
+    SchoolRegimeSerializer,
     EducationUnitSerializer,
 )
 
@@ -101,7 +106,9 @@ class EducationProfileViewSet(EducationTenantOwnedMixin, viewsets.ModelViewSet):
         return EducationProfileSerializer
 
     def get_queryset(self):
-        queryset = EducationProfile.objects.select_related('business', 'business__primary_category')
+        queryset = EducationProfile.objects.select_related(
+            'business', 'business__primary_category',
+        ).prefetch_related('business__education_school_regimes')
 
         if self.action in ('list', 'retrieve', 'public_programs', 'by_business'):
             # Visiteur : publié + abonnement encore utilisable.
@@ -446,6 +453,110 @@ def public_programs_queryset(params):
     if business:
         queryset = queryset.filter(business_id=business)
     return queryset
+
+
+class SchoolRegimeViewSet(EducationTenantOwnedMixin, viewsets.ModelViewSet):
+    """CRUD des régimes définis et gérés par chaque école."""
+
+    serializer_class = SchoolRegimeSerializer
+    permission_classes = [AllowAny]
+    required_education_permission = PROFILE_UPDATE
+
+    def get_permissions(self):
+        if self.action in ('list', 'retrieve'):
+            return [AllowAny()]
+        return [HasEducationPermission()]
+
+    def get_queryset(self):
+        queryset = SchoolRegime.objects.select_related(
+            'business', 'business__primary_category',
+        ).filter(business__primary_category__slug='ecole')
+        if self.action not in ('list', 'retrieve'):
+            return scope_to_education_tenant(self.request.user, queryset)
+        if self.action == 'list' and self.request.query_params.get('mine') == '1':
+            return scope_to_education_tenant(self.request.user, queryset)
+        published_businesses = EducationProfile.objects.filter(
+            publication_status=PublicationStatus.PUBLISHED,
+            business__is_active=True,
+        ).values_list('business_id', flat=True)
+        queryset = queryset.filter(
+            business_id__in=published_businesses,
+            business__is_active=True,
+        ).filter(subscription_access_q('business__subscription__'))
+        if self.request.query_params.get('business'):
+            queryset = queryset.filter(business_id=self.request.query_params['business'])
+        return queryset
+
+    def perform_create(self, serializer):
+        business = require_education_tenant(self.request.user, self.request)
+        if getattr(business.primary_category, 'slug', '') != 'ecole':
+            raise ValidationError({'business': 'Les régimes ne peuvent être gérés que par une école.'})
+        if SchoolRegime.objects.filter(
+            business=business,
+            name=serializer.validated_data['name'],
+        ).exists():
+            raise ValidationError({'name': 'Ce régime existe déjà pour cette école.'})
+        allow_write(business.id)
+        regime = serializer.save(business=business)
+        audit_education(
+            'EDUCATION_SCHOOL_REGIME_CREATE', business,
+            f'education.school_regime:{regime.pk}', user=self.request.user,
+            request=self.request, name=regime.name,
+        )
+
+    def perform_update(self, serializer):
+        regime = serializer.instance
+        name = serializer.validated_data.get('name', regime.name)
+        if SchoolRegime.objects.filter(business_id=regime.business_id, name=name).exclude(
+            pk=regime.pk,
+        ).exists():
+            raise ValidationError({'name': 'Ce régime existe déjà pour cette école.'})
+        allow_write(regime.business_id)
+        serializer.save()
+        audit_education(
+            'EDUCATION_SCHOOL_REGIME_UPDATE', regime.business,
+            f'education.school_regime:{regime.pk}', user=self.request.user,
+            request=self.request,
+        )
+
+    def _assert_own(self, pk):
+        return self.owned_object(SchoolRegime, pk)
+
+    def update(self, request, *args, **kwargs):
+        self._assert_own(kwargs.get('pk'))
+        return super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        regime = self._assert_own(kwargs.get('pk'))
+        allow_write(regime.business_id)
+        with transaction.atomic():
+            campaigns = AdmissionCampaign.objects.filter(
+                business_id=regime.business_id,
+            ).select_for_update()
+            for campaign in campaigns:
+                updated_plan = []
+                changed = False
+                for row in campaign.enrollment_plan or []:
+                    if not isinstance(row, dict):
+                        updated_plan.append(row)
+                        continue
+                    regime_ids = row.get('regime_ids') or []
+                    filtered_ids = [
+                        item for item in regime_ids if str(item) != str(regime.pk)
+                    ]
+                    if len(filtered_ids) != len(regime_ids):
+                        row = {**row, 'regime_ids': filtered_ids}
+                        changed = True
+                    updated_plan.append(row)
+                if changed:
+                    campaign.enrollment_plan = updated_plan
+                    campaign.save(update_fields=['enrollment_plan'])
+            audit_education(
+                'EDUCATION_SCHOOL_REGIME_DELETE', regime.business,
+                f'education.school_regime:{regime.pk}', user=request.user,
+                request=request, name=regime.name,
+            )
+            return super().destroy(request, *args, **kwargs)
 
 
 class EducationProgramViewSet(EducationTenantOwnedMixin, viewsets.ModelViewSet):

@@ -335,3 +335,33 @@ class ContactMessage(models.Model):
 
     def __str__(self):
         return f"{self.subject} — {self.email}"
+
+
+class ConsentChoice(models.Model):
+    """Historique des choix de traceurs du site public."""
+
+    CHOICES = (
+        ("essential", "Essentiel"),
+        ("all", "Tout accepter"),
+    )
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="consent_choices",
+    )
+    visitor_id = models.UUIDField(db_index=True)
+    choice = models.CharField(max_length=16, choices=CHOICES)
+    policy_version = models.CharField(max_length=32, default="1")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Choix de consentement"
+        verbose_name_plural = "Choix de consentement"
+
+    def __str__(self):
+        return f"{self.choice} — {self.created_at:%Y-%m-%d %H:%M}"

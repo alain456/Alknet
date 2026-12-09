@@ -1,0 +1,82 @@
+Oui. L’amélioration la plus pertinente serait de transformer Isoko Hub en **super-écosystème burundais opérable**, tout en conservant sa couverture métier actuelle.
+
+**Priorités immédiates**
+
+1. **Améliorer la découverte**
+   - Garder la recherche géolocalisée actuelle.
+   - Ajouter des filtres par province, commune, disponibilité, prix, avis, distance et secteur.
+   - Afficher des résultats mixtes: entreprises, produits, services, rendez-vous, chambres et offres d’emploi.
+   - Créer une page tendance avec établissements récemment ajoutés ou populaires.
+
+2. **Créer un parcours commercial complet**
+   - Recherche → établissement → produit/service → panier → paiement → suivi.
+   - Ajouter suivi de livraison, preuve de réception et annulation avec remboursement.
+   - Unifier le paiement entre boutique, pharmacie, grossiste, hôtel, santé et abonnement.
+   - Fournir une facture exportable à chaque commande ou réservation.
+
+3. **Développer les services publics utiles**
+   - Centrale nationale des démarches administratives par secteur.
+   - Guides en français, kirundi et anglais.
+   - Documents nécessaires, coûts, délais, organisme responsable et liens d’orientation.
+   - Statut de demande et notifications automatiques.
+
+4. **Transformer la page emploi**
+   - Permettre candidature directe avec CV et lettre.
+   - Ajouter appels d’offres, stages, bourses, bénévolat et missions courtes.
+   - Notifier les candidats selon leurs compétences et zones.
+   - Permettre aux employeurs de suivre candidatures et présélection.
+
+5. **Renforcer les catégories professionnelles**
+   - Ajouter transport, fret, livraison, conseils, plomberie, construction et maintenance.
+   - Construire des fiches plus riches selon le secteur.
+   - Permettre devis, missions planifiées, preuve de réalisation et notation du prestataire.
+
+6. **Ajouter de vraies fonctionnalités transfrontalières**
+   - Multi-devises, notamment BIF, USD, RWF, TZS et KMF.
+   - Transporteurs vérifiés et zones de livraison internationales.
+   - Suivi des expéditions, douane simplifiée et traduction de fiches produits.
+   - Coordination entre commerçants partenaires des pays voisins.
+
+7. **Créer une application mobile**
+   - PWA rapide comme première étape.
+   - Notifications push pour paiement, réservation, dossier scolaire, rendez-vous et commande.
+   - Mode hors-ligne pour consultation des données essentielles.
+   - Application Android ultérieure après stabilisation de la PWA.
+
+**Monétisation**
+
+Vous pouvez diversifier les revenus sans bloquer l’accès:
+
+- Abonnement entreprise et commission optionnelle sur les commandes.
+- Mise en avant payante des établissements.
+- Paiement de publication d’offres d’emploi.
+- Modules sectoriels avancés pour hôpitaux, écoles, hôtels et grossistes.
+- Outils statistiques et comptables premium.
+- Frais de livraison ou transport gérés par partenaires.
+
+**Confiance et qualité**
+
+- Vérification des entreprises, professionnels, pharmacies, écoles et établissements médicaux.
+- Avis vérifiés après achat ou prestation.
+- Historique public des litiges et restitutions.
+- Protection contre usurpation de numéros, documents et identités.
+- Tableau central de conformité, modération et audit.
+- Centre d’aide avec suivi de tickets.
+
+**Différenciation forte**
+
+Je ne conseillerais pas de devenir « une autre place de marché ». Une proposition plus forte serait:
+
+> **Isoko Hub = l’infrastructure numérique qui relie entreprises, services publics utiles, paiements, santé, éducation, mobilité et commerce au Burundi.**
+
+**Plan réaliste**
+
+1. Stabiliser les bugs existants et terminer les parcours paiement/livraison.
+2. Développer une recherche centrale unique.
+3. Ajouter emploi, appels d’offres et bourses.
+4. Ajouter procédures administratives simples.
+5. Introduire transport et livraison suivie.
+6. Construire la PWA.
+7. Préparer expansion régionale.
+
+La priorité absolue est de rendre les fonctionnalités actuelles fiables avant d’ajouter davantage de secteurs. L’architecture technique que vous avez déjà permet cette évolution sans repartir de zéro.

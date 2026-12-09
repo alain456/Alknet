@@ -156,6 +156,8 @@ const hotelService = {
     return api.get(`${base}/public/hotels/${qs ? `?${qs}` : ''}`);
   },
   publicHotel: (id) => api.get(`${base}/public/hotels/${id}/`),
+  publicRoom: (hotelId, roomId) =>
+    api.get(`${base}/public/hotels/${hotelId}/rooms/${roomId}/`),
   publicAvailability: (id, params) => {
     const qs = new URLSearchParams(params).toString();
     return api.get(`${base}/public/hotels/${id}/availability/?${qs}`);

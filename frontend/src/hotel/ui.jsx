@@ -14,9 +14,9 @@ export const btnIcon = 'icon-btn';
 
 export const btnIconDanger = 'icon-btn icon-btn--danger';
 
-export function HotelPage({ title, subtitle, actions, children }) {
+export function HotelPage({ title, subtitle, actions, children, className = '' }) {
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${className}`}>
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-ink">{title}</h1>

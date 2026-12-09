@@ -42,6 +42,7 @@ export default function PublicSchoolEnrollment() {
   const [ecofoYear, setEcofoYear] = useState('');
   const [postSection, setPostSection] = useState('');
   const [postYear, setPostYear] = useState('');
+  const [schoolRegime, setSchoolRegime] = useState('');
   const [studentName, setStudentName] = useState('');
   const [studentEmail, setStudentEmail] = useState('');
   const [studentPhone, setStudentPhone] = useState('');
@@ -91,6 +92,7 @@ export default function PublicSchoolEnrollment() {
     return true;
   });
   const classFull = selectedSlot ? Number(selectedSlot.remaining) <= 0 : false;
+  const regimeOptions = selectedSlot?.regimes || [];
 
   const sectionYears = useMemo(() => {
     const row = (options.post_sections || []).find((item) => item.name === postSection);
@@ -132,6 +134,7 @@ export default function PublicSchoolEnrollment() {
       body.append('post_section', postSection);
       body.append('post_year', postYear);
     }
+    if (schoolRegime) body.append('school_regime', schoolRegime);
     if (feeAmount > 0) {
       body.append('payment_method', paymentMethod);
       if (paymentMethod === 'BURUNDIPAY') body.append('payer_phone', normalizeBurundiPayPhone(payerPhone));
@@ -164,6 +167,7 @@ export default function PublicSchoolEnrollment() {
     if (!track) return false;
     if (track === 'ECOFO' && !ecofoYear) return false;
     if (track === 'POST_FONDAMENTAL' && (!postSection || !postYear)) return false;
+    if (regimeOptions.length && !schoolRegime) return false;
     return true;
   };
 
@@ -381,6 +385,7 @@ export default function PublicSchoolEnrollment() {
                     setEcofoYear('');
                     setPostSection('');
                     setPostYear('');
+                    setSchoolRegime('');
                     setFiles({});
                   }}
                   className={`text-left bg-surface p-5 rounded-2xl border-2 transition hover:bg-primary/5 disabled:opacity-50 ${
@@ -400,15 +405,20 @@ export default function PublicSchoolEnrollment() {
                     <button
                       key={year.value}
                       type="button"
-                      onClick={() => { setEcofoYear(year.value); setFiles({}); }}
+                      onClick={() => { setEcofoYear(year.value); setSchoolRegime(''); setFiles({}); }}
                       className={`px-3 py-2 rounded-xl border-2 text-sm font-semibold ${
                         ecofoYear === year.value ? 'bg-accent text-ink border-accent' : 'border-accent text-ink'
                       }`}
                     >
                       {year.label}
-                      {year.seats != null && (
-                        <span className="block text-[10px] font-medium opacity-80">{year.seats} places</span>
-                      )}
+                      {(() => {
+                        const slot = (campaign.seat_summary || []).find(
+                          (item) => item.track === 'ECOFO' && String(item.year) === String(year.value),
+                        );
+                        return slot ? (
+                          <span className="block text-[10px] font-medium opacity-80">{slot.remaining} places restantes</span>
+                        ) : null;
+                      })()}
                     </button>
                   ))}
                 </div>
@@ -425,7 +435,7 @@ export default function PublicSchoolEnrollment() {
                   <select
                     className={fieldClass}
                     value={postSection}
-                    onChange={(e) => { setPostSection(e.target.value); setPostYear(''); setFiles({}); }}
+                    onChange={(e) => { setPostSection(e.target.value); setPostYear(''); setSchoolRegime(''); setFiles({}); }}
                   >
                     <option value="">Sélectionner</option>
                     {(options.post_sections || []).map((section) => (
@@ -441,21 +451,70 @@ export default function PublicSchoolEnrollment() {
                         <button
                           key={year.value}
                           type="button"
-                          onClick={() => setPostYear(year.value)}
+                          onClick={() => { setPostYear(year.value); setSchoolRegime(''); }}
                           className={`px-3 py-2 rounded-xl border-2 text-sm font-semibold ${
                             postYear === year.value ? 'bg-accent text-ink border-accent' : 'border-accent text-ink'
                           }`}
                         >
                           {year.label}
-                          {year.seats != null && (
-                            <span className="block text-[10px] font-medium opacity-80">{year.seats} places</span>
-                          )}
+                          {(() => {
+                            const slot = (campaign.seat_summary || []).find(
+                              (item) => item.track === 'POST_FONDAMENTAL'
+                                && item.section === postSection
+                                && String(item.year) === String(year.value),
+                            );
+                            return slot ? (
+                              <span className="block text-[10px] font-medium opacity-80">{slot.remaining} places restantes</span>
+                            ) : null;
+                          })()}
                         </button>
                       ))}
                     </div>
                   </div>
                 )}
               </div>
+            )}
+
+            {regimeOptions.length > 0 && (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-bold text-ink">Choisir le régime scolaire</legend>
+                <p className="text-xs text-ink-muted">
+                  {selectedSlot?.remaining} place(s) restante(s) pour cette classe, tous régimes confondus.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {regimeOptions.map((regime) => (
+                    <label
+                      key={regime.id}
+                      className={`cursor-pointer rounded-xl border-2 p-3 ${
+                        schoolRegime === regime.id ? 'border-primary bg-primary/5' : 'border-border'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-ink">
+                        <input
+                          type="radio"
+                          name="school_regime"
+                          value={regime.id}
+                          checked={schoolRegime === regime.id}
+                          onChange={() => setSchoolRegime(regime.id)}
+                        />
+                        {regime.name}
+                      </span>
+                      {regime.description && <span className="mt-1 block text-xs text-ink-muted">{regime.description}</span>}
+                      {(regime.monthly_fee_bif != null || regime.registration_fee_bif != null) && (
+                        <span className="mt-1 block text-xs text-ink-muted">
+                          {regime.monthly_fee_bif != null
+                            ? `${Number(regime.monthly_fee_bif).toLocaleString('fr-BI')} BIF/mois`
+                            : ''}
+                          {regime.monthly_fee_bif != null && regime.registration_fee_bif != null ? ' · ' : ''}
+                          {regime.registration_fee_bif != null
+                            ? `${Number(regime.registration_fee_bif).toLocaleString('fr-BI')} BIF à l’inscription`
+                            : ''}
+                        </span>
+                      )}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             )}
 
             <div className="flex gap-2">

@@ -51,13 +51,13 @@ export default function CommerceDashboard() {
   const open = data.is_open_for_orders !== false;
 
   return (
-    <div className="space-y-6">
-      <div className="bg-gradient-to-r from-primary to-secondary p-6 rounded-2xl text-white shadow-lg">
+    <div className="admin-dashboard-theme space-y-6">
+      <div className="bg-linear-to-r from-primary to-secondary p-6 rounded-2xl text-white shadow-lg">
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold text-green-100 mb-1">Commerce — retrait en magasin</p>
+            <p className="text-xs font-semibold text-white/80 mb-1">Commerce — retrait en magasin</p>
             <h1 className="text-2xl font-bold">Tableau de bord</h1>
-            <p className="text-green-100 text-sm mt-1">{data.business_name}</p>
+            <p className="text-white/80 text-sm mt-1">{data.business_name}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -84,7 +84,7 @@ export default function CommerceDashboard() {
             )}
           </div>
         </div>
-        <p className="text-xs text-green-100/90 mt-3">
+        <p className="text-xs text-white/75 mt-3">
           {open
             ? 'Les clients peuvent passer commande en ligne.'
             : 'Nouvelles commandes bloquées — le catalogue reste visible.'}

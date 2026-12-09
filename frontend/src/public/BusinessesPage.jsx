@@ -147,10 +147,24 @@ export default function BusinessesPage() {
     ])
       .then(([bizData, catData]) => {
         if (cancelled) return;
-        setBusinesses(normalizeList(bizData).filter(
+        const loadedBusinesses = normalizeList(bizData).filter(
           (b) => b.is_active !== false && b.is_verified !== false && (b.verification_status || 'APPROVED') === 'APPROVED',
-        ));
+        );
+        setBusinesses(loadedBusinesses);
         setCategories(normalizeList(catData).filter((c) => !c.parent));
+
+        const highlightedId = searchParams.get('highlight');
+        if (highlightedId) {
+          const highlightedBusiness = loadedBusinesses.find((business) => String(business.id) === highlightedId);
+          if (highlightedBusiness) {
+            setSelectedBusiness(highlightedBusiness);
+            setIsDetailOpen(true);
+          }
+
+          const next = new URLSearchParams(searchParams);
+          next.delete('highlight');
+          setSearchParams(next, { replace: true });
+        }
       })
       .catch((e) => {
         if (!cancelled) setError(e.message || 'Impossible de charger les entreprises');
@@ -159,7 +173,7 @@ export default function BusinessesPage() {
         if (!cancelled) setLoading(false);
       });
     return () => { cancelled = true; };
-  }, []);
+  }, [searchParams, setSearchParams]);
 
   const updateCategory = (value) => {
     setSelectedCategory(value);

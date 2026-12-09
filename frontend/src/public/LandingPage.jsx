@@ -518,7 +518,10 @@ export default function LandingPage() {
       <section className="px-4 py-12 max-w-6xl mx-auto">
         <div className="flex items-end justify-between gap-3 mb-6">
           <h2 className="text-2xl font-extrabold text-ink">{settings?.businesses_title || 'Entreprises à découvrir'}</h2>
-          <button type="button" onClick={() => navigate('/businesses')} className="text-sm font-bold text-primary">Voir tout</button>
+          <div className="flex items-center gap-4">
+            <Link to="/trending" className="text-sm font-bold text-primary">Tendances</Link>
+            <button type="button" onClick={() => navigate('/businesses')} className="text-sm font-bold text-primary">Voir tout</button>
+          </div>
         </div>
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

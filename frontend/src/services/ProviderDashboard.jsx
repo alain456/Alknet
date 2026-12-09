@@ -24,7 +24,7 @@ export default function ProviderDashboard() {
   ];
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="admin-dashboard-theme space-y-6 max-w-5xl">
       <div>
         <h1 className="text-2xl font-bold text-ink">{stats.provider_name || 'Espace prestataire'}</h1>
         <p className="text-sm text-ink-muted">Gérez votre fiche, vos services et les demandes des clients.</p>

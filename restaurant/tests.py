@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -8,6 +9,7 @@ from rest_framework.test import APIClient
 from business_categories.models import BusinessCategory, ModuleKey
 from businesses.models import Business
 from hotel.models import HotelProfile
+from restaurant.models import TableBooking
 
 User = get_user_model()
 
@@ -82,6 +84,35 @@ class RestaurantModuleTests(TestCase):
         hotel_names = [row['name'] for row in hotels.data]
         self.assertNotIn('Chez Aline Grill', hotel_names)
 
+    def test_public_directory_filters_ascii_cafe_category(self):
+        cafe_category = BusinessCategory.objects.create(
+            name='Cafe',
+            slug='cafe',
+            parent=self.root,
+            module=ModuleKey.RESTAURANT,
+        )
+        cafe = Business.objects.create(
+            owner=self.owner,
+            primary_category=cafe_category,
+            category=cafe_category,
+            name='Cafe Central',
+            email='central@test.bi',
+            is_active=True,
+            is_verified=True,
+            verification_status='APPROVED',
+            commune='Mukaza',
+            province='Bujumbura Mairie',
+        )
+
+        listing = self.client.get(
+            '/api/v1/restaurant/public/venues/',
+            {'venue_kind': 'CAFE'},
+        )
+
+        self.assertEqual(listing.status_code, 200, listing.content)
+        names = [row['name'] for row in listing.data]
+        self.assertIn(cafe.name, names)
+
     def test_restaurant_owner_cannot_open_hotel_pms(self):
         self.client.force_authenticate(self.owner)
         denied = self.client.get('/api/v1/hotel/profile/me/')
@@ -153,3 +184,39 @@ class RestaurantModuleTests(TestCase):
         self.client.force_authenticate(self.hotel_owner)
         denied = self.client.get('/api/v1/restaurant/profile/me/')
         self.assertEqual(denied.status_code, 403)
+
+    def test_booking_decisions_notify_guest(self):
+        self.client.force_authenticate(self.owner)
+        booked_for = timezone.now() + timedelta(days=1)
+        confirmed_booking = TableBooking.objects.create(
+            restaurant=self.resto,
+            guest_name='Client confirmé',
+            guest_email='confirmed@test.bi',
+            booked_for=booked_for,
+        )
+        with patch('restaurant.views.notify_reservation_confirmed') as notify_confirmed:
+            confirmed = self.client.post(
+                f'/api/v1/restaurant/bookings/{confirmed_booking.id}/confirm/',
+                {},
+                format='json',
+            )
+        self.assertEqual(confirmed.status_code, 200, confirmed.content)
+        notify_confirmed.assert_called_once()
+
+        refused_booking = TableBooking.objects.create(
+            restaurant=self.resto,
+            guest_name='Client refusé',
+            guest_email='refused@test.bi',
+            booked_for=booked_for,
+        )
+        with patch('restaurant.views.notify_reservation_rejected') as notify_rejected:
+            refused = self.client.post(
+                f'/api/v1/restaurant/bookings/{refused_booking.id}/refuse/',
+                {'manager_note': 'Complet à cette heure'},
+                format='json',
+            )
+        self.assertEqual(refused.status_code, 200, refused.content)
+        notify_rejected.assert_called_once_with(
+            refused_booking,
+            reason='Complet à cette heure',
+        )

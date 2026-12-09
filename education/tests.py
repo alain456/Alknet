@@ -9,13 +9,15 @@ Les quatre scénarios imposés au cahier des charges :
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from business_categories.models import BusinessCategory, ModuleKey
 from businesses.models import Business, BusinessEmployee, BusinessRole
 from education.models import (
-    EducationFee, EducationFeePayment, EducationProfile, EducationProgram,
-    EducationUnit, PublicationStatus,
+    AdmissionCampaign, EducationFee, EducationFeePayment, EducationProfile,
+    EducationProgram, EducationUnit, EnrollmentApplication,
+    PublicationStatus, SchoolRegime,
 )
 from education.permission_catalog import (
     PROFILE_UPDATE,
@@ -140,6 +142,132 @@ class EnumChoicesTests(EducationBaseTests):
         self.assertEqual(rows[0]['category_name'], 'Université')
         empty = APIClient().get('/api/v1/education/profiles/?category=ecole').data
         self.assertEqual(list(empty), [])
+
+
+class SchoolRegimeCrudTests(EducationBaseTests):
+    def setUp(self):
+        super().setUp()
+        self.school_category = BusinessCategory.objects.create(
+            name='École', slug='ecole', parent=self.parent,
+            module=ModuleKey.EDUCATION,
+        )
+        self.school_owner = User.objects.create_user(
+            email='ecole-admin@edu.test', password='Pass123456!', role='BUSINESS_OWNER',
+        )
+        self.school = Business.objects.create(
+            owner=self.school_owner,
+            primary_category=self.school_category,
+            category=self.school_category,
+            name='École de Gitega',
+            email='ecole@edu.test',
+            province='Gitega',
+        )
+        self.school_profile = EducationProfile.objects.create(
+            business=self.school,
+            establishment_type='SCHOOL',
+            publication_status=PublicationStatus.PUBLISHED,
+        )
+
+    def test_school_admin_can_create_update_and_delete_its_regimes(self):
+        client = APIClient()
+        client.force_authenticate(self.school_owner)
+        created = client.post('/api/v1/education/regimes/', {
+            'name': 'Internat',
+            'description': 'Les élèves restent sur le campus.',
+            'housing': 'Dortoirs disponibles.',
+            'meals': 'Petit-déjeuner et repas du soir.',
+            'schedule': 'Retour à la maison pendant les vacances.',
+            'registration_fee_bif': 25000,
+            'monthly_fee_bif': 80000,
+            'housing_included': False,
+            'housing_fee_bif': 30000,
+            'meals_included': True,
+            'conditions': 'Dossier médical requis.',
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.content)
+        regime_id = created.data['id']
+        self.assertEqual(created.data['registration_fee_bif'], 25000)
+        self.assertEqual(created.data['monthly_fee_bif'], 80000)
+        self.assertEqual(created.data['housing_fee_bif'], 30000)
+        cleared = client.patch(
+            f'/api/v1/education/regimes/{regime_id}/',
+            {
+                'registration_fee_bif': '',
+                'monthly_fee_bif': '',
+                'housing_fee_bif': '',
+                'meals_fee_bif': '',
+            },
+            format='json',
+        )
+        self.assertEqual(cleared.status_code, 200, cleared.content)
+        self.assertIsNone(cleared.data['registration_fee_bif'])
+        self.assertIsNone(cleared.data['monthly_fee_bif'])
+        self.assertIsNone(cleared.data['housing_fee_bif'])
+        self.assertIsNone(cleared.data['meals_fee_bif'])
+
+        updated = client.patch(
+            f'/api/v1/education/regimes/{regime_id}/',
+            {'name': 'Internat complet', 'monthly_fee_bif': -1},
+            format='json',
+        )
+        self.assertEqual(updated.status_code, 400, updated.content)
+        updated = client.patch(
+            f'/api/v1/education/regimes/{regime_id}/',
+            {'name': 'Internat complet', 'monthly_fee_bif': 90000},
+            format='json',
+        )
+        self.assertEqual(updated.status_code, 200, updated.content)
+        self.assertEqual(updated.data['name'], 'Internat complet')
+        self.assertEqual(updated.data['monthly_fee_bif'], 90000)
+
+        campaign = AdmissionCampaign.objects.create(
+            business=self.school,
+            academic_year='2027-2028',
+            opens_on=timezone.localdate(),
+            closes_on=timezone.localdate(),
+            enrollment_plan=[{
+                'track': 'ECOFO',
+                'year': '1',
+                'section': '',
+                'seats': 10,
+                'regime_ids': [regime_id],
+            }],
+        )
+        application = EnrollmentApplication.objects.create(
+            business=self.school,
+            campaign=campaign,
+            school_regime_id=regime_id,
+        )
+        deleted = client.delete(f'/api/v1/education/regimes/{regime_id}/')
+        self.assertEqual(deleted.status_code, 204, deleted.content)
+        campaign.refresh_from_db()
+        application.refresh_from_db()
+        self.assertEqual(campaign.enrollment_plan[0]['regime_ids'], [])
+        self.assertIsNone(application.school_regime_id)
+
+    def test_school_regimes_are_in_public_profile_and_isolated_by_school(self):
+        regime = SchoolRegime.objects.create(
+            business=self.school,
+            name='Externat',
+            description='Les élèves rentrent chez eux chaque jour.',
+            schedule='Retour après les cours.',
+            monthly_fee_bif=40000,
+        )
+        response = APIClient().get(f'/api/v1/education/profiles/{self.school_profile.id}/')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.data['school_regimes'][0]['id'], str(regime.id))
+        self.assertEqual(response.data['school_regimes'][0]['monthly_fee_bif'], 40000)
+
+        client = APIClient()
+        client.force_authenticate(self.owner_b)
+        denied = client.patch(
+            f'/api/v1/education/regimes/{regime.id}/',
+            {'name': 'Autre école'},
+            format='json',
+        )
+        self.assertIn(denied.status_code, (403, 404))
+        regime.refresh_from_db()
+        self.assertEqual(regime.name, 'Externat')
 
 
 class PublicProfileByBusinessTests(EducationBaseTests):
@@ -993,6 +1121,11 @@ class PlatformApprovalPublishesProfileTests(EducationBaseTests):
                 'years': ['1', '2', '3'],
             }],
         )
+        regime = SchoolRegime.objects.create(
+            business=business,
+            name='Internat',
+            description='Hébergement à l’école.',
+        )
         today = date.today()
         owner = APIClient()
         owner.force_authenticate(school_owner)
@@ -1002,7 +1135,10 @@ class PlatformApprovalPublishesProfileTests(EducationBaseTests):
             'closes_on': str(today + timedelta(days=20)),
             'enrollment_plan': [
                 {'track': 'PRESCOLAIRE', 'year': '', 'section': '', 'seats': 20},
-                {'track': 'ECOFO', 'year': '1', 'section': '', 'seats': 40},
+                {
+                    'track': 'ECOFO', 'year': '1', 'section': '', 'seats': 40,
+                    'regime_ids': [str(regime.id)],
+                },
                 {'track': 'ECOFO', 'year': '2', 'section': '', 'seats': 40},
                 {'track': 'POST_FONDAMENTAL', 'year': '1', 'section': 'Lettres', 'seats': 25},
                 {'track': 'POST_FONDAMENTAL', 'year': '2', 'section': 'Lettres', 'seats': 25},
@@ -1013,6 +1149,11 @@ class PlatformApprovalPublishesProfileTests(EducationBaseTests):
         }, format='json')
         self.assertEqual(campaign.status_code, 201, campaign.content)
         campaign_id = campaign.data['id']
+        ecofo_slot = next(
+            slot for slot in campaign.data['seat_summary']
+            if slot['track'] == 'ECOFO' and slot['year'] == '1'
+        )
+        self.assertEqual(ecofo_slot['regimes'][0]['name'], 'Internat')
 
         def apply(client, **extra):
             payload = {
@@ -1055,11 +1196,20 @@ class PlatformApprovalPublishesProfileTests(EducationBaseTests):
             labels=["Extrait d'acte de naissance"],
         )
         self.assertEqual(preschool.status_code, 201, preschool.content)
-        self.assertEqual(preschool.data['application']['status'], 'LISTE_ATTENTE')
+        self.assertEqual(preschool.data['application']['status'], 'ENVOYEE')
         self.assertEqual(
             [doc['label'] for doc in preschool.data['application']['required_documents']],
             ['Photo passeport', "Extrait d'acte de naissance"],
         )
+
+        missing_regime = apply(
+            anon,
+            email='sans-regime@edu.test',
+            track='ECOFO',
+            ecofo_year='1',
+            labels=["Extrait d'acte de naissance"],
+        )
+        self.assertEqual(missing_regime.status_code, 400, missing_regime.content)
 
         again = apply(
             anon,
@@ -1079,9 +1229,13 @@ class PlatformApprovalPublishesProfileTests(EducationBaseTests):
             email='ecofo1@edu.test',
             track='ECOFO',
             ecofo_year='1',
+            school_regime=str(regime.id),
             labels=["Extrait d'acte de naissance"],
         )
         self.assertEqual(ecofo.status_code, 201, ecofo.content)
+        self.assertEqual(str(ecofo.data['application']['school_regime']), str(regime.id))
+        self.assertEqual(ecofo.data['application']['school_regime_name'], 'Internat')
+        self.assertEqual(ecofo.data['application']['status'], 'ENVOYEE')
         self.assertEqual(
             [doc['label'] for doc in ecofo.data['application']['required_documents']],
             ['Photo passeport', "Extrait d'acte de naissance"],
@@ -1136,7 +1290,7 @@ class PlatformApprovalPublishesProfileTests(EducationBaseTests):
         token = suivi_url.split('token=', 1)[1]
         tracked = anon.get(f'/api/v1/education/applications/suivi/?token={token}')
         self.assertEqual(tracked.status_code, 200, tracked.content)
-        self.assertEqual(tracked.data['status'], 'LISTE_ATTENTE')
+        self.assertEqual(tracked.data['status'], 'ENVOYEE')
         self.assertEqual(anon.get('/api/v1/education/applications/suivi/?token=nope').status_code, 404)
 
         app_id = with_ack.data['application']['id']
@@ -1159,7 +1313,7 @@ class PlatformApprovalPublishesProfileTests(EducationBaseTests):
         year = next(item for item in mine.data if str(item['id']) == str(campaign_id))
         preschool = next(slot for slot in year['seat_summary'] if slot['track'] == 'PRESCOLAIRE')
         self.assertGreaterEqual(preschool['waiting'], 1)
-        self.assertEqual(preschool['held'], preschool['accepted'])
+        self.assertGreaterEqual(preschool['held'], preschool['accepted'])
         self.assertEqual(preschool['remaining'], preschool['seats'] - preschool['held'])
 
         again = apply(
@@ -1193,13 +1347,10 @@ class PlatformApprovalPublishesProfileTests(EducationBaseTests):
             labels=["Extrait d'acte de naissance"],
         )
         self.assertEqual(seated.status_code, 201, seated.content)
-        self.assertEqual(seated.data['application']['status'], 'LISTE_ATTENTE')
-        accepted = owner.post(
-            f"/api/v1/education/applications/{seated.data['application']['id']}/decide/",
-            {'status': 'ACCEPTEE', 'note': 'Place accordée'},
-            format='json',
-        )
-        self.assertEqual(accepted.status_code, 200, accepted.content)
+        self.assertEqual(seated.data['application']['status'], 'ENVOYEE')
+        campaign_list = owner.get('/api/v1/education/campaigns/?mine=1')
+        tight_campaign = next(item for item in campaign_list.data if item['id'] == tight.data['id'])
+        self.assertEqual(tight_campaign['seat_summary'][0]['remaining'], 0)
         waiting = apply(
             anon,
             email='attente@edu.test',
@@ -1217,6 +1368,21 @@ class PlatformApprovalPublishesProfileTests(EducationBaseTests):
             format='json',
         )
         self.assertEqual(blocked.status_code, 400, blocked.content)
+        refused = owner.post(
+            f"/api/v1/education/applications/{seated.data['application']['id']}/decide/",
+            {'status': 'REFUSEE'},
+            format='json',
+        )
+        self.assertEqual(refused.status_code, 200, refused.content)
+        campaign_list = owner.get('/api/v1/education/campaigns/?mine=1')
+        tight_campaign = next(item for item in campaign_list.data if item['id'] == tight.data['id'])
+        self.assertEqual(tight_campaign['seat_summary'][0]['remaining'], 1)
+        accepted = owner.post(
+            f"/api/v1/education/applications/{waiting.data['application']['id']}/decide/",
+            {'status': 'ACCEPTEE', 'note': 'Place libérée'},
+            format='json',
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.content)
 
     def test_school_defines_documents_per_class_and_client_sends_them(self):
         """L'école nomme les pièces de chaque classe. L'élève dépose celles de sa classe."""
@@ -2044,6 +2210,18 @@ class UniversityInscriptionTests(EducationBaseTests):
             'level': 'LICENCE',
             'duration_years': '3',
             'duration_label': '3 ans',
+            'degree_type': 'ENGINEERING',
+            'degree_awarded': 'Licence en génie logiciel',
+            'credits': 180,
+            'admission_selectivity': 'SELECTIVE',
+            'language_of_instruction': 'Français, anglais',
+            'entry_level': 'Diplôme d’État',
+            'exit_level': 'Licence',
+            'semester_organization': '6 semestres',
+            'main_subjects': 'Programmation, réseaux',
+            'admission_conditions': 'Diplôme d’État requis',
+            'career_outlook': 'Développeur, analyste',
+            'internship_details': 'Stage obligatoire en troisième année',
             'unit': faculty.data['id'],
             'options': ['Génie logiciel'],
             'is_public': True,
@@ -2051,6 +2229,11 @@ class UniversityInscriptionTests(EducationBaseTests):
         self.assertEqual(bachelor.status_code, 201, bachelor.content)
         self.assertEqual(bachelor.data['level'], 'LICENCE')
         self.assertEqual(bachelor.data['options'], ['Génie logiciel'])
+        self.assertEqual(bachelor.data['degree_type'], 'ENGINEERING')
+        self.assertEqual(bachelor.data['credits'], 180)
+        self.assertEqual(bachelor.data['admission_selectivity'], 'SELECTIVE')
+        self.assertEqual(bachelor.data['semester_organization'], '6 semestres')
+        self.assertEqual(bachelor.data['internship_details'], 'Stage obligatoire en troisième année')
 
         master = admin.post('/api/v1/education/programs/', {
             'title': 'Droit',
@@ -2073,12 +2256,19 @@ class UniversityInscriptionTests(EducationBaseTests):
         listed = admin.get('/api/v1/education/programs/?mine=1')
         by_level = {row['level'] for row in listed.data if row['title'] in ('Informatique', 'Droit')}
         self.assertEqual(by_level, {'LICENCE', 'MASTER'})
+        public_program = APIClient().get(
+            f"/api/v1/education/programs/{bachelor.data['id']}/",
+        )
+        self.assertEqual(public_program.status_code, 200, public_program.content)
+        self.assertEqual(public_program.data['degree_awarded'], 'Licence en génie logiciel')
+        self.assertEqual(public_program.data['language_of_instruction'], 'Français, anglais')
+        self.assertEqual(public_program.data['career_outlook'], 'Développeur, analyste')
 
         today = date.today()
         documents = [{'label': 'Diplôme', 'description': 'PDF'}]
 
-        def open_campaign(program_id):
-            return admin.post('/api/v1/education/campaigns/', {
+        def open_campaign(program_id, available_seats=None):
+            payload = {
                 'program': program_id,
                 'academic_year': '2026-2027',
                 'opens_on': (today - timedelta(days=1)).isoformat(),
@@ -2086,9 +2276,12 @@ class UniversityInscriptionTests(EducationBaseTests):
                 'required_documents': documents,
                 'fee_mode': 'GRATUIT',
                 'is_public': True,
-            }, format='json')
+            }
+            if available_seats is not None:
+                payload['available_seats'] = available_seats
+            return admin.post('/api/v1/education/campaigns/', payload, format='json')
 
-        bachelor_campaign = open_campaign(bachelor.data['id'])
+        bachelor_campaign = open_campaign(bachelor.data['id'], available_seats=1)
         master_campaign = open_campaign(master.data['id'])
         self.assertEqual(bachelor_campaign.status_code, 201, bachelor_campaign.content)
         self.assertEqual(master_campaign.status_code, 201, master_campaign.content)
@@ -2102,6 +2295,9 @@ class UniversityInscriptionTests(EducationBaseTests):
         self.assertTrue(master_campaign.data['open_today'])
         self.assertEqual(bachelor_campaign.data['enrollment_fee']['fee_mode'], 'GRATUIT')
         self.assertEqual(master_campaign.data['enrollment_fee']['fee_mode'], 'GRATUIT')
+        self.assertEqual(bachelor_campaign.data['capacity_summary'], {
+            'seats': 1, 'held': 0, 'accepted': 0, 'waiting': 0, 'remaining': 1,
+        })
 
         visitor = APIClient()
         public = visitor.get(f'/api/v1/education/campaigns/?business={self.school_b.id}')
@@ -2153,6 +2349,36 @@ class UniversityInscriptionTests(EducationBaseTests):
 
         bachelor_apply = apply(bachelor_campaign.data['id'], 'aline.bac@example.com', 'BAC I', 'Génie logiciel')
         self.assertEqual(bachelor_apply.status_code, 201, bachelor_apply.content)
+        self.assertEqual(bachelor_apply.data['application']['status'], 'ENVOYEE')
+        second_bachelor_apply = apply(
+            bachelor_campaign.data['id'], 'second.bac@example.com', 'BAC I', 'Génie logiciel',
+        )
+        self.assertEqual(second_bachelor_apply.status_code, 201, second_bachelor_apply.content)
+        self.assertEqual(second_bachelor_apply.data['application']['status'], 'LISTE_ATTENTE')
+        blocked_acceptance = admin.post(
+            f"/api/v1/education/applications/{second_bachelor_apply.data['application']['id']}/decide/",
+            {'status': 'ACCEPTEE'},
+            format='json',
+        )
+        self.assertEqual(blocked_acceptance.status_code, 400, blocked_acceptance.content)
+        first_application = EnrollmentApplication.objects.get(
+            student_email='aline.bac@example.com',
+        )
+        waiting_application = EnrollmentApplication.objects.get(
+            student_email='second.bac@example.com',
+        )
+        from unittest.mock import patch
+        from education.enrollment import decide_application
+
+        with patch('education.enrollment._mail_to'):
+            decide_application(first_application, self.owner_b, 'REFUSEE')
+            accepted_waiting = decide_application(
+                waiting_application, self.owner_b, 'ACCEPTEE',
+            )
+        self.assertEqual(accepted_waiting.status, 'ACCEPTEE')
+        updated_campaign = visitor.get(f"/api/v1/education/campaigns/{bachelor_campaign.data['id']}/")
+        self.assertEqual(updated_campaign.data['capacity_summary']['held'], 1)
+        self.assertEqual(updated_campaign.data['capacity_summary']['remaining'], 0)
         master_apply = apply(master_campaign.data['id'], 'aline.master@example.com', 'Master I')
         self.assertEqual(master_apply.status_code, 201, master_apply.content)
         self.assertEqual(master_apply.data['application']['profile_details']['study_year'], 'Master I')
@@ -2312,4 +2538,3 @@ class TenantProtectionTests(EducationBaseTests):
         application.refresh_from_db()
         self.assertEqual(application.student_phone, '79000000')
         self.assertEqual(application.profile_details['first_name'], 'Aline')
-

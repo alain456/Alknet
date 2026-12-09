@@ -76,13 +76,6 @@ export const EDUCATION_ENUM_FALLBACK = {
     pair('PEDAGOGIQUE', 'Pédagogique'),
     pair('TECHNIQUE', 'Technique'),
   ],
-  boarding_regimes: [
-    pair('INTERNAT', 'Internat — filles et garçons logés'),
-    pair('EXTERNE', 'Externe — tout le monde rentre chez soi'),
-    pair('MIXTE', 'Mixte — internes et externes'),
-    pair('FILLES_INTERNES', 'Internat pour les filles, garçons externes'),
-    pair('GARCONS_INTERNES', 'Internat pour les garçons, filles externes'),
-  ],
   enrollment_tracks: [
     pair('PRESCOLAIRE', 'Maternelle / Préscolaire'),
     pair('ECOFO', 'École fondamentale (ECOFO)'),

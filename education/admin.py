@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import EducationProfile, EducationProgram, EducationUnit
+from .models import EducationProfile, EducationProgram, EducationUnit, SchoolRegime
 
 
 @admin.register(EducationProfile)
@@ -43,6 +43,12 @@ class EducationUnitAdmin(admin.ModelAdmin):
     list_display = ('business', 'name', 'kind', 'code', 'parent', 'is_active')
     list_filter = ('kind', 'is_active')
     search_fields = ('name', 'code', 'business__name')
+
+
+@admin.register(SchoolRegime)
+class SchoolRegimeAdmin(admin.ModelAdmin):
+    list_display = ('business', 'name', 'monthly_fee_bif', 'updated_at')
+    search_fields = ('business__name', 'name', 'description', 'conditions')
     readonly_fields = ('id', 'created_at', 'updated_at')
 
 

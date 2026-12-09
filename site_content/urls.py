@@ -9,6 +9,8 @@ from .views import (
     PartnerViewSet,
     ContentPageViewSet,
     ContactMessageAdminViewSet,
+    PublicConsentChoiceView,
+    AdminConsentChoicesView,
 )
 
 router = DefaultRouter()
@@ -21,6 +23,8 @@ urlpatterns = [
     path("public/", public_site_content, name="cms-public"),
     path("public/pages/<slug:slug>/", public_content_page, name="cms-public-page"),
     path("public/contact/", public_contact_submit, name="cms-public-contact"),
+    path("public/consent/", PublicConsentChoiceView.as_view(), name="cms-public-consent"),
+    path("admin/consents/", AdminConsentChoicesView.as_view(), name="cms-admin-consents"),
     path(
         "admin/settings/",
         SiteSettingsAdminView.as_view({"get": "list", "put": "update", "patch": "partial_update"}),

@@ -56,12 +56,12 @@ function OccupancyChart({ trend }) {
   return (
     <div>
       <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-40" role="img" aria-label="Occupation sur 13 jours">
-        <path d={area} fill="color-mix(in srgb, #32667F 18%, transparent)" />
-        <path d={line} fill="none" stroke="#32667F" strokeWidth="2.5" strokeLinejoin="round" />
+        <path d={area} fill="color-mix(in srgb, var(--color-primary) 18%, transparent)" />
+        <path d={line} fill="none" stroke="var(--color-primary)" strokeWidth="2.5" strokeLinejoin="round" />
         {today && (
           <>
-            <line x1={today.x} y1={padY} x2={today.x} y2={h - padY} stroke="#EA8B33" strokeDasharray="3 3" />
-            <circle cx={today.x} cy={today.y} r="5" fill="#EA8B33" stroke="#132F45" strokeWidth="1.5" />
+            <line x1={today.x} y1={padY} x2={today.x} y2={h - padY} stroke="var(--color-accent)" strokeDasharray="3 3" />
+            <circle cx={today.x} cy={today.y} r="5" fill="var(--color-accent)" stroke="var(--color-primary)" strokeWidth="1.5" />
           </>
         )}
       </svg>
@@ -94,10 +94,10 @@ function weekDays(trend) {
 
 function heatStyle(rate) {
   const r = Number(rate) || 0;
-  if (r <= 0) return { background: '#F5F5F5', color: '#132F45' };
-  if (r < 34) return { background: 'color-mix(in srgb, #32667F 30%, #F5F5F5)', color: '#132F45' };
-  if (r < 67) return { background: 'color-mix(in srgb, #32667F 62%, #F5F5F5)', color: '#132F45' };
-  return { background: '#32667F', color: '#F5F5F5' };
+  if (r <= 0) return { background: 'var(--color-surface)', color: 'var(--color-ink)' };
+  if (r < 34) return { background: 'color-mix(in srgb, var(--color-primary) 30%, var(--color-surface))', color: 'var(--color-ink)' };
+  if (r < 67) return { background: 'color-mix(in srgb, var(--color-primary) 62%, var(--color-surface))', color: 'var(--color-ink)' };
+  return { background: 'var(--color-primary)', color: '#FFFFFF' };
 }
 
 function WeekHeat({ trend }) {
@@ -115,7 +115,7 @@ function WeekHeat({ trend }) {
                 className="aspect-square rounded-lg flex items-center justify-center text-[11px] font-extrabold"
                 style={{
                   ...heatStyle(r.occupancy_rate),
-                  outline: r.is_today ? '2px solid #EA8B33' : 'none',
+                  outline: r.is_today ? '2px solid var(--color-accent)' : 'none',
                   outlineOffset: '1px',
                 }}
                 title={`${r.label} · ${r.occupancy_rate}% · ${r.occupied} chambre(s)`}
@@ -127,10 +127,10 @@ function WeekHeat({ trend }) {
         })}
       </div>
       <div className="flex flex-wrap gap-2 mt-3 text-[10px] font-bold text-ink-muted">
-        <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm" style={{ background: '#F5F5F5', border: '1px solid #32667F' }} /> 0</span>
-        <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm" style={{ background: 'color-mix(in srgb, #32667F 30%, #F5F5F5)' }} /> faible</span>
-        <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm" style={{ background: 'color-mix(in srgb, #32667F 62%, #F5F5F5)' }} /> moyen</span>
-        <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm" style={{ background: '#32667F' }} /> élevé</span>
+        <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-primary)' }} /> 0</span>
+        <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm" style={{ background: 'color-mix(in srgb, var(--color-primary) 30%, var(--color-surface))' }} /> faible</span>
+        <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm" style={{ background: 'color-mix(in srgb, var(--color-primary) 62%, var(--color-surface))' }} /> moyen</span>
+        <span className="inline-flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm" style={{ background: 'var(--color-primary)' }} /> élevé</span>
       </div>
     </div>
   );
@@ -144,7 +144,7 @@ function Meter({ label, value, max, color }) {
         <span>{label}</span>
         <span className="tabular-nums">{value}</span>
       </div>
-      <div className="h-2.5 rounded-full" style={{ background: 'color-mix(in srgb, #32667F 16%, #F5F5F5)' }}>
+      <div className="h-2.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--color-primary) 16%, var(--color-surface))' }}>
         <div className="h-2.5 rounded-full" style={{ width: `${width}%`, background: color }} />
       </div>
     </div>
@@ -157,7 +157,7 @@ function Ring({ pct, label, detail, color }) {
     <div className="flex flex-col items-center text-center gap-2">
       <div
         className="w-28 h-28 rounded-full grid place-items-center"
-        style={{ background: `conic-gradient(${color} ${p * 3.6}deg, color-mix(in srgb, ${color} 16%, #F5F5F5) 0deg)` }}
+        style={{ background: `conic-gradient(${color} ${p * 3.6}deg, color-mix(in srgb, ${color} 16%, var(--color-surface)) 0deg)` }}
       >
         <div className="w-20 h-20 rounded-full bg-surface grid place-items-center">
           <span className="text-lg font-extrabold text-ink">{Math.round(p)}%</span>
@@ -376,14 +376,14 @@ export default function HotelDashboard() {
 
   if (error) {
     return (
-      <HotelPage title="Tableau de bord hôtel">
+      <HotelPage title="Tableau de bord hôtel" className="admin-dashboard-theme">
         <Panel className="border-alert"><p className="text-alert font-bold">{error}</p></Panel>
       </HotelPage>
     );
   }
 
   if (!stats) {
-    return <HotelPage title="Tableau de bord hôtel"><Empty>Chargement…</Empty></HotelPage>;
+    return <HotelPage title="Tableau de bord hôtel" className="admin-dashboard-theme"><Empty>Chargement…</Empty></HotelPage>;
   }
 
   const todayLabel = new Date().toLocaleDateString('fr-FR', {
@@ -400,6 +400,7 @@ export default function HotelDashboard() {
 
   return (
     <HotelPage
+      className="admin-dashboard-theme"
       title="Tableau de bord"
       subtitle={isManagerView
         ? `${todayLabel.charAt(0).toUpperCase()}${todayLabel.slice(1)} — vue direction`

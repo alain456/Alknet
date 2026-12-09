@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   MapPin, Phone, Mail, Globe, Clock, Wifi, Shield, Utensils,
   Sparkles, BedDouble, Star, ChevronRight, Info, ConciergeBell, History, BadgeCheck,
@@ -38,6 +38,8 @@ function Section({ title, icon: Icon, children, id }) {
 export default function PublicHotelBook() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedRoomId = searchParams.get('room');
   const { user, isAuthenticated } = useAuth();
   const [hotel, setHotel] = useState(null);
   const [avail, setAvail] = useState(null);
@@ -62,6 +64,23 @@ export default function PublicHotelBook() {
   }, [id]);
 
   useEffect(() => {
+    if (!hotel || !requestedRoomId) return undefined;
+    const selectedRoom = listOf(hotel.rooms).find((room) => String(room.id) === requestedRoomId);
+    if (!selectedRoom) return undefined;
+    setForm((prev) => ({
+      ...prev,
+      room_type: String(selectedRoom.room_type),
+      room: String(selectedRoom.id),
+    }));
+    setShowBook(true);
+    const timer = setTimeout(
+      () => document.getElementById('reserver')?.scrollIntoView({ behavior: 'smooth' }),
+      100,
+    );
+    return () => clearTimeout(timer);
+  }, [hotel, requestedRoomId]);
+
+  useEffect(() => {
     if (!user) return;
     setForm((prev) => ({
       ...prev,
@@ -73,12 +92,28 @@ export default function PublicHotelBook() {
   }, [user]);
 
   useEffect(() => {
-    if (!showBook || !form.room_type || !form.check_in_date || !form.check_out_date) return;
+    let active = true;
+    if (!showBook || !form.room_type || !form.check_in_date || !form.check_out_date) {
+      setAvail(null);
+      return () => { active = false; };
+    }
+    setAvail(null);
     hotelService.publicAvailability(id, {
       room_type: form.room_type,
       check_in: form.check_in_date,
       check_out: form.check_out_date,
-    }).then(setAvail).catch(() => setAvail(null));
+    }).then((result) => {
+      if (active) setAvail(result);
+    }).catch((e) => {
+      if (active) {
+        setAvail({
+          available_count: 0,
+          rooms: [],
+          error: e.message || 'Impossible de vérifier la disponibilité.',
+        });
+      }
+    });
+    return () => { active = false; };
   }, [id, showBook, form.room_type, form.check_in_date, form.check_out_date]);
 
   if (!hotel && !err) {
@@ -99,6 +134,7 @@ export default function PublicHotelBook() {
   const tips = Array.isArray(info.local_tips) ? info.local_tips : [];
   const amenities = listOf(hotel.amenities);
   const roomTypes = listOf(hotel.room_types);
+  const rooms = listOf(hotel.rooms);
   const rates = listOf(hotel.rates).filter((r) => r.is_active !== false);
   const services = listOf(hotel.services);
   const gallery = listOf(hotel.gallery).filter(Boolean);
@@ -123,7 +159,11 @@ export default function PublicHotelBook() {
 
   const openBook = (roomType) => {
     if (roomType && typeof roomType === 'object' && roomType.id) {
-      setForm((prev) => ({ ...prev, room_type: String(roomType.id) }));
+      setForm((prev) => ({
+        ...prev,
+        room_type: String(roomType.room_type || roomType.id),
+        room: roomType.room_type ? String(roomType.id) : '',
+      }));
     }
     setShowBook(true);
     setTimeout(() => document.getElementById('reserver')?.scrollIntoView({ behavior: 'smooth' }), 50);
@@ -147,6 +187,7 @@ export default function PublicHotelBook() {
     try {
       const body = {
         room_type: payload.room_type,
+        room: payload.room,
         check_in_date: payload.check_in_date,
         check_out_date: payload.check_out_date,
         first_name: payload.first_name,
@@ -466,12 +507,13 @@ export default function PublicHotelBook() {
         ) : null}
 
         <div id="chambres" className="scroll-mt-36" />
-        <Section title="Types de chambres" icon={BedDouble}>
+        <Section title="Chambres" icon={BedDouble}>
           <RoomTypesCarousel
-            roomTypes={roomTypes}
+            rooms={rooms}
             currency={hotel.currency || 'BIF'}
             minRateForType={minRateForType}
             onBook={openBook}
+            hotelId={id}
           />
         </Section>
 
@@ -556,6 +598,7 @@ export default function PublicHotelBook() {
                 setForm={setForm}
                 roomTypes={roomTypes}
                 rates={rates}
+                availableRooms={avail?.rooms || []}
                 currency={hotel.currency || 'BIF'}
                 fieldClass={fieldClass}
                 availability={avail}

@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from datetime import timedelta
+from urllib.parse import quote
 
-from django.db.models import Q
+from django.db.models import Avg, Count, Q, Sum
+from django.utils import timezone
 
 STOPWORDS = {
     'je', 'tu', 'cherche', 'chercher', 'recherche', 'trouver', 'trouve', 'moi',
@@ -186,9 +189,188 @@ def _href_for_business(business) -> str:
     return f'/businesses?q={bid}'
 
 
-def search_catalog(q: str, location: str = '', limit: int = 12, near_lat=None, near_lng=None) -> dict:
+def _number(value):
+    try:
+        return float(value) if value not in (None, '') else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _filter_options():
+    from business_categories.models import BusinessCategory, ModuleKey
     from businesses.models import Business
+
+    places = Business.objects.filter(
+        is_active=True,
+        verification_status='APPROVED',
+    )
+    provinces = list(places.order_by('province').values_list('province', flat=True).distinct())
+    communes = list(places.exclude(commune='').order_by('commune').values_list('commune', flat=True).distinct())
+    module_labels = dict(ModuleKey.choices)
+    used_modules = set(
+        BusinessCategory.objects.filter(is_visible=True)
+        .exclude(module='')
+        .values_list('module', flat=True)
+        .distinct()
+    )
+    sectors = [
+        {'value': module, 'label': module_labels.get(module, module.title())}
+        for module in module_labels
+        if module in used_modules
+    ]
+    return {'provinces': provinces, 'communes': communes, 'sectors': sectors}
+
+
+def _row_matches_filters(row, *, province, commune, available, min_price, max_price, min_rating, max_distance, origin):
+    if province and fold(row.get('province')) != fold(province):
+        return False
+    if commune and fold(row.get('commune')) != fold(commune):
+        return False
+    if available and not row.get('available'):
+        return False
+    price = _number(row.get('price'))
+    if min_price is not None and (price is None or price < min_price):
+        return False
+    if max_price is not None and (price is None or price > max_price):
+        return False
+    if (min_price is not None or max_price is not None) and row.get('currency', 'BIF') not in ('BIF', 'FBu'):
+        return False
+    rating = _number(row.get('rating'))
+    if min_rating is not None and (rating is None or rating < min_rating):
+        return False
+    distance = _number(row.get('distance_km'))
+    if max_distance is not None and origin and (distance is None or distance > max_distance):
+        return False
+    return True
+
+
+def _popular_establishments(limit=12):
+    from businesses.models import Business
+    from orders.models import Order
+    from retail.models import RetailOrder
+    from services.models import Service
+    from wholesale.models import WholesaleOrder
+
+    visible_business_ids = Business.objects.filter(
+        is_active=True,
+        verification_status='APPROVED',
+    ).values_list('id', flat=True)
+    reviews = {
+        str(row['business_id']): {
+            'rating': float(row['rating'] or 0),
+            'reviews_count': int(row['reviews_count'] or 0),
+        }
+        for row in Service.objects.filter(
+            status='ACTIVE', business_id__in=visible_business_ids,
+        ).values('business_id').annotate(
+            rating=Avg('rating'),
+            reviews_count=Sum('reviews_count'),
+        )
+    }
+    since = timezone.now() - timedelta(days=90)
+    activity = {}
+    order_sources = (
+        (Order, 'business_id', {'payment_status': 'PAID', 'paid_at__gte': since}),
+        (RetailOrder, 'retail_business_id', {'payment_status': 'PAID', 'paid_at__gte': since}),
+        (WholesaleOrder, 'wholesale_business_id', {'payment_status': 'PAID', 'paid_at__gte': since}),
+    )
+    for model, business_field, filters in order_sources:
+        rows = model.objects.filter(**filters).values(business_field).annotate(total=Count('id'))
+        for row in rows:
+            business_id = str(row[business_field])
+            activity[business_id] = activity.get(business_id, 0) + row['total']
+
+    active_ids = set(reviews) | set(activity)
+    businesses = {
+        str(row.id): row
+        for row in Business.objects.filter(
+            id__in=active_ids,
+            is_active=True,
+            verification_status='APPROVED',
+        ).select_related('primary_category')
+    }
+
+    ranked = []
+    for business_id, business in businesses.items():
+        review_data = reviews.get(business_id, {'rating': 0, 'reviews_count': 0})
+        activity_count = activity.get(business_id, 0)
+        if not review_data['reviews_count'] and not activity_count:
+            continue
+        ranked.append((
+            business,
+            review_data,
+            activity_count,
+            review_data['reviews_count'] * 2 + activity_count,
+        ))
+    ranked.sort(key=lambda item: (item[3], item[1]['rating'], item[0].created_at), reverse=True)
+
+    results = []
+    for business, review_data, activity_count, _score in ranked[:limit]:
+        results.append({
+            'id': str(business.id),
+            'name': business.name,
+            'category': business.primary_category.name if business.primary_category_id else 'Entreprise',
+            'province': business.province,
+            'commune': business.commune,
+            'location': ', '.join(part for part in (business.commune, business.province) if part),
+            'logo': business.logo,
+            'created_at': business.created_at.isoformat() if business.created_at else None,
+            'rating': review_data['rating'] or None,
+            'reviews_count': review_data['reviews_count'],
+            'activity_count_90d': activity_count,
+            'href': _href_for_business(business),
+        })
+    return results
+
+
+def trending_establishments(limit=12):
+    from businesses.models import Business
+
+    visible = Business.objects.filter(
+        is_active=True,
+        verification_status='APPROVED',
+    ).select_related('primary_category')
+    recent = [
+        {
+            'id': str(business.id),
+            'name': business.name,
+            'category': business.primary_category.name if business.primary_category_id else 'Entreprise',
+            'province': business.province,
+            'commune': business.commune,
+            'location': ', '.join(part for part in (business.commune, business.province) if part),
+            'logo': business.logo,
+            'created_at': business.created_at.isoformat() if business.created_at else None,
+            'href': _href_for_business(business),
+        }
+        for business in visible.order_by('-created_at')[:limit]
+    ]
+    return {
+        'recent': recent,
+        'popular': _popular_establishments(limit),
+        'popular_basis': 'Avis publics de services et commandes payées des 90 derniers jours',
+        'generated_at': timezone.now().isoformat(),
+    }
+
+
+def search_catalog(
+    q: str,
+    location: str = '',
+    limit: int = 12,
+    near_lat=None,
+    near_lng=None,
+    province: str = '',
+    commune: str = '',
+    sector: str = '',
+    available: bool = False,
+    min_price=None,
+    max_price=None,
+    min_rating=None,
+    max_distance=None,
+) -> dict:
+    from businesses.models import Business
+    from business_categories.models import ModuleKey
     from hospital.models import DoctorProfile
+    from offers.models import Offer
     from products.models import Product
     from retail.models import RetailProduct
     from services.models import Service
@@ -196,13 +378,47 @@ def search_catalog(q: str, location: str = '', limit: int = 12, near_lat=None, n
 
     tokens, loc = split_query(q, location)
     origin = None if loc else _origin(near_lat, near_lng)
-    if not tokens and not loc:
-        return {'q': q, 'location': loc, 'near': bool(origin), 'tokens': [], 'groups': _empty_groups()}
+    has_filters = any((
+        province,
+        commune,
+        sector,
+        available,
+        min_price not in (None, ''),
+        max_price not in (None, ''),
+        min_rating not in (None, ''),
+        max_distance not in (None, ''),
+    ))
+    can_browse = bool(origin or has_filters)
+    if not tokens and not loc and not can_browse:
+        return {
+            'q': q,
+            'location': loc,
+            'near': bool(origin),
+            'tokens': [],
+            'filters': {'province': province, 'commune': commune, 'sector': sector, 'available': available},
+            'filter_options': _filter_options(),
+            'groups': _empty_groups(),
+        }
 
     businesses = []
     bqs = Business.objects.filter(is_active=True, verification_status='APPROVED').select_related('primary_category')
     if loc:
         bqs = bqs.filter(_place_q(loc))
+    if province:
+        bqs = bqs.filter(province__iexact=province)
+    if commune:
+        bqs = bqs.filter(commune__iexact=commune)
+    if sector:
+        bqs = bqs.filter(primary_category__module__iexact=sector)
+    business_reviews = {
+        str(row['business_id']): {
+            'rating': float(row['rating'] or 0),
+            'reviews_count': int(row['reviews_count'] or 0),
+        }
+        for row in Service.objects.filter(status='ACTIVE', business__isnull=False)
+        .values('business_id')
+        .annotate(rating=Avg('rating'), reviews_count=Sum('reviews_count'))
+    }
     matched = list(bqs.filter(_token_q_business(tokens))[:80]) if tokens else list(bqs[:80])
     if tokens and len(matched) < 80:
         have = {biz.id for biz in matched}
@@ -230,6 +446,11 @@ def search_catalog(q: str, location: str = '', limit: int = 12, near_lat=None, n
             'title': biz.name,
             'subtitle': biz.primary_category.name if biz.primary_category_id else 'Entreprise',
             'location': ', '.join(p for p in [biz.commune, biz.province] if p),
+            'province': biz.province,
+            'commune': biz.commune,
+            'rating': business_reviews.get(str(biz.id), {}).get('rating'),
+            'reviews_count': business_reviews.get(str(biz.id), {}).get('reviews_count', 0),
+            'sector': biz.primary_category.module if biz.primary_category_id else '',
             'score': score + (5 if biz.is_verified else 0),
             'href': _href_for_business(biz),
         })
@@ -237,6 +458,12 @@ def search_catalog(q: str, location: str = '', limit: int = 12, near_lat=None, n
 
     products = []
     pqs = Product.objects.filter(is_active=True, business__is_active=True, business__verification_status='APPROVED').select_related('business', 'business__primary_category')
+    if sector:
+        pqs = pqs.filter(business__primary_category__module__iexact=sector)
+    if province:
+        pqs = pqs.filter(business__province__iexact=province)
+    if commune:
+        pqs = pqs.filter(business__commune__iexact=commune)
     if tokens:
         cond = Q()
         for token in tokens:
@@ -257,18 +484,35 @@ def search_catalog(q: str, location: str = '', limit: int = 12, near_lat=None, n
             'title': product.name,
             'subtitle': product.business.name,
             'location': ', '.join(p for p in [product.business.commune, product.business.province] if p),
+            'province': product.business.province,
+            'commune': product.business.commune,
+            'price': float(product.effective_price),
+            'currency': 'BIF',
+            'available': product.stock_available() > 0,
+            'sector': product.business.primary_category.module if product.business.primary_category_id else '',
+            'rating': None,
             'score': score,
             'href': f'/businesses/{product.business_id}/shop',
         })
         _apply_near(products[-1], origin, product.business.latitude, product.business.longitude)
 
-    for retail in _pharmacy_products(RetailProduct, 'retail_business', tokens, loc, origin)[:40]:
+    for retail in _pharmacy_products(RetailProduct, 'retail_business', tokens, loc, origin, province, commune, sector)[:40]:
         products.append(retail)
-    for wholesale in _pharmacy_products(WholesaleProduct, 'wholesale_business', tokens, loc, origin)[:40]:
+    for wholesale in _pharmacy_products(WholesaleProduct, 'wholesale_business', tokens, loc, origin, province, commune, sector)[:40]:
         products.append(wholesale)
 
     services = []
     sqs = Service.objects.filter(status='ACTIVE').select_related('business', 'category', 'professional')
+    if sector:
+        if sector != ModuleKey.SERVICES:
+            sqs = sqs.filter(
+                Q(business__primary_category__module__iexact=sector)
+                | Q(category__name__iexact=sector)
+            )
+    if province:
+        sqs = sqs.filter(Q(business__province__iexact=province) | Q(location__icontains=province))
+    if commune:
+        sqs = sqs.filter(Q(business__commune__iexact=commune) | Q(location__icontains=commune))
     if tokens:
         cond = Q()
         for token in tokens:
@@ -290,6 +534,15 @@ def search_catalog(q: str, location: str = '', limit: int = 12, near_lat=None, n
             'title': svc.title,
             'subtitle': svc.business.name if svc.business_id else 'Professionnel',
             'location': place,
+            'province': svc.business.province if svc.business_id else '',
+            'commune': svc.business.commune if svc.business_id else '',
+            'price': float(svc.price) if svc.price is not None else None,
+            'currency': 'BIF',
+            'rating': float(svc.rating or 0) or None,
+            'reviews_count': int(svc.reviews_count or 0),
+            'available': bool(svc.availability.strip()),
+            'availability': svc.availability,
+            'sector': svc.business.primary_category.module if svc.business_id and svc.business.primary_category_id else ModuleKey.SERVICES,
             'score': score,
             'href': _href_for_business(svc.business) if svc.business_id else '/services',
         })
@@ -298,6 +551,12 @@ def search_catalog(q: str, location: str = '', limit: int = 12, near_lat=None, n
 
     professionals = []
     dqs = DoctorProfile.objects.filter(is_active=True, hospital__is_active=True, hospital__verification_status='APPROVED').select_related('user', 'hospital').prefetch_related('specialties')
+    if sector and sector != ModuleKey.HOSPITAL:
+        dqs = dqs.none()
+    if province:
+        dqs = dqs.filter(hospital__province__iexact=province)
+    if commune:
+        dqs = dqs.filter(hospital__commune__iexact=commune)
     if tokens:
         cond = Q()
         for token in tokens:
@@ -321,6 +580,13 @@ def search_catalog(q: str, location: str = '', limit: int = 12, near_lat=None, n
             'title': title,
             'subtitle': specs or 'Professionnel de santé',
             'location': ', '.join(p for p in [doctor.hospital.commune, doctor.hospital.province] if p),
+            'province': doctor.hospital.province,
+            'commune': doctor.hospital.commune,
+            'price': float(doctor.consultation_fee) if doctor.consultation_fee else None,
+            'currency': doctor.consultation_fee_currency or 'BIF',
+            'available': doctor.is_accepting_new_patients,
+            'rating': None,
+            'sector': ModuleKey.HOSPITAL,
             'score': _score_text(hay, tokens or [fold(loc)], loc),
             'href': f'/hospitals/{doctor.hospital_id}',
         })
@@ -348,13 +614,189 @@ def search_catalog(q: str, location: str = '', limit: int = 12, near_lat=None, n
                 'title': program.title,
                 'subtitle': program.business.name,
                 'location': ', '.join(p for p in [program.business.commune, program.business.province] if p),
+                'province': program.business.province,
+                'commune': program.business.commune,
+                'available': True,
+                'sector': ModuleKey.EDUCATION,
                 'score': _score_text(hay, tokens or [fold(loc)], loc),
                 'href': f'/education/establishment/{program.business_id}',
             })
             _apply_near(programs[-1], origin, program.business.latitude, program.business.longitude)
 
+    jobs = []
+    offers = Offer.objects.filter(
+        status='OPEN',
+        business__is_active=True,
+        business__verification_status='APPROVED',
+    ).filter(Q(deadline__isnull=True) | Q(deadline__gte=timezone.now())).select_related('business', 'business__primary_category')
+    if tokens:
+        cond = Q()
+        for token in tokens:
+            cond |= field_contains('title', token) | field_contains('description', token) | field_contains('business__name', token)
+        offers = offers.filter(cond)
+    if loc:
+        offers = offers.filter(Q(location__icontains=loc) | Q(business__province__icontains=loc) | Q(business__commune__icontains=loc))
+    if province:
+        offers = offers.filter(business__province__iexact=province)
+    if commune:
+        offers = offers.filter(business__commune__iexact=commune)
+    if sector and sector != 'jobs':
+        offers = offers.filter(business__primary_category__module__iexact=sector)
+    for offer in offers[:40]:
+        place = offer.location or ', '.join(p for p in (offer.business.commune, offer.business.province) if p)
+        hay = f'{offer.title} {offer.description} {offer.business.name} {place}'
+        jobs.append({
+            'kind': 'job',
+            'id': str(offer.id),
+            'title': offer.title,
+            'subtitle': f'{offer.business.name} · {offer.get_offer_type_display()}',
+            'location': place,
+            'province': offer.business.province,
+            'commune': offer.business.commune,
+            'available': True,
+            'salary_range': offer.salary_range,
+            'sector': offer.business.primary_category.module if offer.business.primary_category_id else '',
+            'score': _score_text(hay, tokens or [fold(loc)], loc),
+            'href': f'/jobs?q={quote(offer.title)}',
+        })
+        _apply_near(jobs[-1], origin, offer.business.latitude, offer.business.longitude)
+
+    appointments = []
+    if not sector or sector == ModuleKey.HOSPITAL:
+        from hospital.models import AppointmentSlot
+
+        slot_qs = AppointmentSlot.objects.filter(
+            is_active=True,
+            status='OPEN',
+            slot_date__gte=timezone.localdate(),
+            hospital__is_active=True,
+            hospital__verification_status='APPROVED',
+            doctor__is_active=True,
+            doctor__is_public_directory=True,
+        ).select_related('hospital', 'doctor', 'service').annotate(
+            booked=Count('appointments', filter=~Q(appointments__status='CANCELLED')),
+        )
+        if province:
+            slot_qs = slot_qs.filter(hospital__province__iexact=province)
+        if commune:
+            slot_qs = slot_qs.filter(hospital__commune__iexact=commune)
+        if loc:
+            slot_qs = slot_qs.filter(Q(hospital__province__icontains=loc) | Q(hospital__commune__icontains=loc))
+        if tokens:
+            cond = Q()
+            for token in tokens:
+                cond |= field_contains('title', token) | field_contains('hospital__name', token) | field_contains('doctor__user__first_name', token) | field_contains('doctor__user__last_name', token)
+            slot_qs = slot_qs.filter(cond)
+        for slot in slot_qs[:40]:
+            remaining = max(0, slot.max_patients - slot.booked)
+            if remaining <= 0:
+                continue
+            doctor_name = slot.doctor.user.get_full_name()
+            place = ', '.join(p for p in (slot.hospital.commune, slot.hospital.province) if p)
+            hay = f'{slot.title} {slot.hospital.name} {doctor_name} {slot.service.name if slot.service_id else ""}'
+            slot_price = (
+                float(slot.service.indicative_cost)
+                if slot.service_id and slot.service.indicative_cost
+                else float(slot.doctor.consultation_fee) if slot.doctor.consultation_fee else None
+            )
+            slot_currency = (
+                slot.service.currency
+                if slot.service_id and slot.service.indicative_cost
+                else slot.doctor.consultation_fee_currency or 'BIF'
+            )
+            appointments.append({
+                'kind': 'appointment',
+                'id': str(slot.id),
+                'title': slot.title,
+                'subtitle': f'{slot.hospital.name} · {doctor_name}',
+                'location': place,
+                'province': slot.hospital.province,
+                'commune': slot.hospital.commune,
+                'price': slot_price,
+                'currency': slot_currency,
+                'available': remaining > 0,
+                'availability': f'{slot.slot_date:%d/%m/%Y} · {slot.start_time:%H:%M} · {remaining} place(s)',
+                'sector': ModuleKey.HOSPITAL,
+                'score': _score_text(hay, tokens or [fold(loc)], loc),
+                'href': f'/hospital/book-appointment?hospital={slot.hospital_id}',
+            })
+            _apply_near(appointments[-1], origin, slot.hospital.latitude, slot.hospital.longitude)
+
+    rooms = []
+    if not sector or sector == ModuleKey.HOTEL:
+        from hotel.models import Room, RoomType
+
+        room_types = RoomType.objects.filter(
+            is_active=True,
+            hotel__is_active=True,
+            hotel__verification_status='APPROVED',
+            hotel__room_types__is_active=True,
+        ).select_related('hotel', 'hotel__primary_category').distinct()
+        if province:
+            room_types = room_types.filter(hotel__province__iexact=province)
+        if commune:
+            room_types = room_types.filter(hotel__commune__iexact=commune)
+        if loc:
+            room_types = room_types.filter(Q(hotel__province__icontains=loc) | Q(hotel__commune__icontains=loc))
+        if tokens:
+            cond = Q()
+            for token in tokens:
+                cond |= field_contains('name', token) | field_contains('description', token) | field_contains('hotel__name', token)
+            room_types = room_types.filter(cond)
+        for room_type in room_types[:40]:
+            room = Room.objects.filter(
+                room_type=room_type,
+                hotel=room_type.hotel,
+                is_active=True,
+                operational_status='AVAILABLE',
+                housekeeping_status__in=('READY', 'CLEAN'),
+            ).first()
+            if not room:
+                continue
+            place = ', '.join(p for p in (room_type.hotel.commune, room_type.hotel.province) if p)
+            hay = f'{room_type.name} {room_type.description} {room_type.hotel.name}'
+            rooms.append({
+                'kind': 'room',
+                'id': str(room.id),
+                'title': room_type.name,
+                'subtitle': room_type.hotel.name,
+                'location': place,
+                'province': room_type.hotel.province,
+                'commune': room_type.hotel.commune,
+                'price': float(room_type.base_price) if room_type.base_price else None,
+                'currency': 'BIF',
+                'available': True,
+                'availability': 'Disponible · dates de séjour à confirmer',
+                'sector': ModuleKey.HOTEL,
+                'score': _score_text(hay, tokens or [fold(loc)], loc),
+                'href': f'/hotels/{room_type.hotel_id}/rooms/{room.id}',
+            })
+            _apply_near(rooms[-1], origin, room_type.hotel.latitude, room_type.hotel.longitude)
+
+    origin = None if loc else _origin(near_lat, near_lng)
+    filter_values = {
+        'province': province,
+        'commune': commune,
+        'available': available,
+        'min_price': _number(min_price),
+        'max_price': _number(max_price),
+        'min_rating': _number(min_rating),
+        'max_distance': _number(max_distance),
+    }
+
     def top(rows):
-        rows = [r for r in rows if r['score'] > 0]
+        rows = [r for r in rows if r['score'] > 0 or can_browse]
+        rows = [r for r in rows if _row_matches_filters(
+            r,
+            province=province,
+            commune=commune,
+            available=available,
+            min_price=filter_values['min_price'],
+            max_price=filter_values['max_price'],
+            min_rating=filter_values['min_rating'],
+            max_distance=filter_values['max_distance'],
+            origin=origin,
+        )]
         rows.sort(key=lambda r: r['score'], reverse=True)
         return rows[:limit]
 
@@ -363,17 +805,28 @@ def search_catalog(q: str, location: str = '', limit: int = 12, near_lat=None, n
         'location': loc,
         'near': bool(origin),
         'tokens': tokens,
+        'filters': filter_values | {'sector': sector},
+        'filter_options': _filter_options(),
         'groups': {
             'businesses': top(businesses),
             'products': top(products),
             'services': top(services + programs),
             'professionals': top(professionals),
+            'appointments': top(appointments),
+            'rooms': top(rooms),
+            'jobs': top(jobs),
         },
     }
 
 
-def _pharmacy_products(model, fk, tokens, loc, origin=None):
+def _pharmacy_products(model, fk, tokens, loc, origin=None, province='', commune='', sector=''):
     qs = model.objects.filter(status='ACTIVE').select_related(fk)
+    if sector:
+        qs = qs.filter(**{f'{fk}__primary_category__module__iexact': sector})
+    if province:
+        qs = qs.filter(**{f'{fk}__province__iexact': province})
+    if commune:
+        qs = qs.filter(**{f'{fk}__commune__iexact': commune})
     if tokens:
         cond = Q()
         for token in tokens:
@@ -392,6 +845,13 @@ def _pharmacy_products(model, fk, tokens, loc, origin=None):
             'title': item.name,
             'subtitle': biz.name,
             'location': ', '.join(p for p in [biz.commune, biz.province] if p),
+            'province': biz.province,
+            'commune': biz.commune,
+            'price': float(getattr(item, 'price', 0) or 0),
+            'currency': 'BIF',
+            'available': True,
+            'sector': biz.primary_category.module if biz.primary_category_id else '',
+            'rating': None,
             'score': _score_text(hay, tokens or [fold(loc)], loc),
             'href': f'/businesses/{biz.id}/{path}',
         })
@@ -434,7 +894,7 @@ def suggest(q: str = '', place: str = '', limit: int = 8, near_lat=None, near_ln
     catalog = search_catalog(q, limit=3, near_lat=near_lat, near_lng=near_lng)
     rows = []
     seen = set()
-    for key in ('businesses', 'products', 'services', 'professionals'):
+    for key in ('businesses', 'products', 'services', 'professionals', 'appointments', 'rooms', 'jobs'):
         for item in catalog['groups'][key]:
             marker = (item.get('kind'), item.get('id'))
             if marker in seen:
@@ -458,7 +918,15 @@ def suggest(q: str = '', place: str = '', limit: int = 8, near_lat=None, near_ln
 
 
 def _empty_groups():
-    return {'businesses': [], 'products': [], 'services': [], 'professionals': []}
+    return {
+        'businesses': [],
+        'products': [],
+        'services': [],
+        'professionals': [],
+        'appointments': [],
+        'rooms': [],
+        'jobs': [],
+    }
 
 
 from rest_framework.permissions import AllowAny
@@ -477,7 +945,23 @@ class PublicSearchView(APIView):
             q, location,
             near_lat=request.query_params.get('lat'),
             near_lng=request.query_params.get('lng'),
+            province=request.query_params.get('province') or '',
+            commune=request.query_params.get('commune') or '',
+            sector=request.query_params.get('sector') or '',
+            available=(request.query_params.get('available') or '').lower() in ('1', 'true', 'yes'),
+            min_price=request.query_params.get('min_price'),
+            max_price=request.query_params.get('max_price'),
+            min_rating=request.query_params.get('min_rating'),
+            max_distance=request.query_params.get('max_distance'),
         ))
+
+
+class PublicTrendingView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        return Response(trending_establishments())
 
 
 class PublicSearchSuggestView(APIView):

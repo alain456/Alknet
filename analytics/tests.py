@@ -1,10 +1,14 @@
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
+from django.utils import timezone
 
 from business_categories.models import BusinessCategory
-from businesses.models import Business
+from businesses.models import Business, SubscriptionPayment, SubscriptionPlan
+from orders.models import CashCollection
+from retail.models import RetailOrder
 from services.models import Service
 from site_content.models import ContactMessage
 
@@ -64,6 +68,45 @@ class AdminDashboardQueueAndSearchTests(TestCase):
         self.assertGreaterEqual(queue.get('services_draft'), 1)
         self.assertIn('subscriptions_grace', queue)
         self.assertIn('subscriptions_expired', queue)
+
+    def test_dashboard_financial_series_uses_paid_sales_and_subscription_payments(self):
+        now = timezone.now()
+        retail_order = RetailOrder.objects.create(
+            retail_business=self.business,
+            patient_name='Client test',
+            patient_email='client@test.bi',
+        )
+        collection_fields = {
+            'business': self.business,
+            'source': CashCollection.SOURCE_RETAIL,
+            'source_order': ContentType.objects.get_for_model(RetailOrder),
+            'source_object_id': retail_order.id,
+            'source_order_ref': retail_order.reference,
+            'currency': 'BIF',
+            'method': 'CASH',
+            'collected_at': now,
+        }
+        CashCollection.objects.create(amount=12000, status='COLLECTED', **collection_fields)
+        CashCollection.objects.create(amount=2000, status='REFUNDED', **collection_fields)
+        plan = SubscriptionPlan.objects.create(code='dashboard-test', name='Plan test', price_bif=5000)
+        SubscriptionPayment.objects.create(
+            business=self.business,
+            plan=plan,
+            amount_bif=5000,
+            payer_phone='+25700000000',
+            status='SUCCESS',
+            paid_at=now,
+        )
+
+        self._login(self.admin)
+        response = self.client.get('/api/v1/analytics/dashboard-stats/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        current_month = response.data['financial_months'][-1]
+        self.assertEqual(current_month['month'], now.strftime('%Y-%m'))
+        self.assertEqual(current_month['sales_bif'], 10000)
+        self.assertEqual(current_month['subscription_revenue_bif'], 5000)
+        self.assertEqual(current_month['transactions'], 1)
 
     def test_admin_search_returns_businesses_users_and_messages(self):
         self._login(self.admin)

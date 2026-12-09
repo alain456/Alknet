@@ -127,11 +127,58 @@ class RoomSerializer(serializers.ModelSerializer):
     class Meta:
         model = Room
         fields = (
-            'id', 'hotel', 'room_type', 'room_type_name', 'number', 'floor',
+            'id', 'hotel', 'room_type', 'room_type_name', 'number', 'floor', 'description',
             'operational_status', 'housekeeping_status', 'maintenance_status',
-            'amenities', 'commissioned_at', 'is_active', 'created_at',
+            'amenities', 'photos', 'commissioned_at', 'is_active', 'created_at',
         )
         read_only_fields = ('id', 'hotel', 'created_at')
+
+    def validate_room_type(self, value):
+        hotel = self.context.get('hotel')
+        if hotel and value.hotel_id != hotel.id:
+            raise serializers.ValidationError('Le type de chambre doit appartenir à cet hôtel.')
+        return value
+
+
+class PublicRoomSerializer(serializers.ModelSerializer):
+    room_type_name = serializers.CharField(source='room_type.name', read_only=True)
+    capacity_adults = serializers.IntegerField(source='room_type.capacity_adults', read_only=True)
+    capacity_children = serializers.IntegerField(source='room_type.capacity_children', read_only=True)
+    bed_configuration = serializers.CharField(source='room_type.bed_configuration', read_only=True)
+    surface_m2 = serializers.DecimalField(
+        source='room_type.surface_m2', max_digits=8, decimal_places=2, read_only=True,
+    )
+    category = serializers.CharField(source='room_type.category', read_only=True)
+    base_price = serializers.DecimalField(
+        source='room_type.base_price', max_digits=12, decimal_places=2, read_only=True,
+    )
+    description = serializers.SerializerMethodField()
+    photos = serializers.SerializerMethodField()
+    amenities = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Room
+        fields = (
+            'id', 'number', 'room_type', 'room_type_name', 'description', 'photos',
+            'amenities', 'capacity_adults', 'capacity_children', 'bed_configuration',
+            'surface_m2', 'category', 'base_price',
+        )
+
+    def get_description(self, obj):
+        return obj.description or obj.room_type.description
+
+    def get_photos(self, obj):
+        return obj.photos or obj.room_type.photos or []
+
+    def get_amenities(self, obj):
+        return list(dict.fromkeys([*(obj.room_type.amenities or []), *(obj.amenities or [])]))
+
+
+class PublicRoomCardSerializer(PublicRoomSerializer):
+    photos = serializers.SerializerMethodField()
+
+    def get_photos(self, obj):
+        return (obj.photos or obj.room_type.photos or [])[:1]
 
 
 class RatePlanSerializer(serializers.ModelSerializer):
@@ -344,6 +391,11 @@ class ReservationSerializer(serializers.ModelSerializer):
                 })
 
         room_type = attrs.get('room_type') or getattr(self.instance, 'room_type', None)
+        hotel = self.context.get('hotel')
+        if room_type is not None and hotel is not None and room_type.hotel_id != hotel.id:
+            raise serializers.ValidationError({
+                'room_type': 'Le type de chambre doit appartenir à cet hôtel.',
+            })
         adults = attrs.get('adults', getattr(self.instance, 'adults', 1) if self.instance else 1)
         children = attrs.get('children', getattr(self.instance, 'children', 0) if self.instance else 0)
         try:
@@ -392,6 +444,12 @@ class ReservationSerializer(serializers.ModelSerializer):
 
         room = attrs.get('room')
         if room is not None:
+            if hotel is not None and room.hotel_id != hotel.id:
+                raise serializers.ValidationError({'room': 'La chambre doit appartenir à cet hôtel.'})
+            if room_type is not None and room.room_type_id != room_type.id:
+                raise serializers.ValidationError({
+                    'room': 'La chambre doit correspondre au type sélectionné.',
+                })
             exclude = self.instance.id if self.instance else None
             assert_room_assignable(room, check_in, check_out, exclude)
         return attrs

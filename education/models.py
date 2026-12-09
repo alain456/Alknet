@@ -120,18 +120,6 @@ class EducationProfile(models.Model):
     # --- Particularités en champs structurés, pas un bloc de texte ---
     has_scholarships = models.BooleanField(default=False, verbose_name='Bourses')
     has_boarding = models.BooleanField(default=False, verbose_name='Internat')
-    BOARDING_REGIME_CHOICES = (
-        ('INTERNAT', 'Internat — filles et garçons logés'),
-        ('EXTERNE', 'Externe — tout le monde rentre chez soi'),
-        ('MIXTE', 'Mixte — internes et externes'),
-        ('FILLES_INTERNES', 'Internat pour les filles, garçons externes'),
-        ('GARCONS_INTERNES', 'Internat pour les garçons, filles externes'),
-    )
-    boarding_regime = models.CharField(
-        max_length=32, choices=BOARDING_REGIME_CHOICES, blank=True, default='',
-        verbose_name='Régime',
-        help_text='Internat, externe, mixte, ou internat réservé aux filles ou aux garçons.',
-    )
     has_campus = models.BooleanField(default=False, verbose_name='Campus')
     has_evening_courses = models.BooleanField(default=False, verbose_name='Cours du soir')
     has_distance_learning = models.BooleanField(default=False, verbose_name='Cours à distance')
@@ -242,6 +230,44 @@ class EducationProfile(models.Model):
         self.publication_status = PublicationStatus.PUBLISHED
         self.published_at = self.published_at or timezone.now()
         self.save(update_fields=['publication_status', 'published_at', 'updated_at'])
+
+
+class SchoolRegime(models.Model):
+    """Un régime d'accueil défini et géré par une école."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    business = models.ForeignKey(
+        'businesses.Business',
+        on_delete=models.CASCADE,
+        related_name='education_school_regimes',
+    )
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True, default='')
+    housing = models.TextField(blank=True, default='')
+    meals = models.TextField(blank=True, default='')
+    schedule = models.CharField(max_length=255, blank=True, default='')
+    registration_fee_bif = models.PositiveIntegerField(null=True, blank=True)
+    monthly_fee_bif = models.PositiveIntegerField(null=True, blank=True)
+    housing_included = models.BooleanField(default=False)
+    housing_fee_bif = models.PositiveIntegerField(null=True, blank=True)
+    meals_included = models.BooleanField(default=False)
+    meals_fee_bif = models.PositiveIntegerField(null=True, blank=True)
+    conditions = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Régime scolaire'
+        ordering = ['name', 'created_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['business', 'name'],
+                name='uniq_school_regime_per_business',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.business.name} — {self.name}'
 
 
 class EducationUnit(models.Model):
@@ -488,6 +514,11 @@ class AdmissionCampaign(models.Model):
         choices=(('PAYANT', 'Payante'), ('GRATUIT', 'Gratuite')),
         help_text='Une inscription payante et une gratuite peuvent coexister pour la même année (école) ou le même programme (université).',
     )
+    available_seats = models.PositiveIntegerField(
+        null=True, blank=True,
+        verbose_name='Capacité d’admission',
+        help_text='Nombre maximal de candidatures retenues pour cette campagne universitaire. Vide : sans limite.',
+    )
     year_start = models.DateField(null=True, blank=True, verbose_name='Rentrée')
     year_break_start = models.DateField(null=True, blank=True, verbose_name='Début de pause')
     year_break_end = models.DateField(null=True, blank=True, verbose_name='Fin de pause')
@@ -577,6 +608,10 @@ class EnrollmentApplication(models.Model):
     )
     campaign = models.ForeignKey(
         AdmissionCampaign, on_delete=models.PROTECT, related_name='applications',
+    )
+    school_regime = models.ForeignKey(
+        'education.SchoolRegime', on_delete=models.SET_NULL,
+        related_name='applications', null=True, blank=True,
     )
     applicant = models.ForeignKey(
         'accounts.CustomUser', on_delete=models.CASCADE, related_name='education_applications',

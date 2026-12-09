@@ -6,6 +6,24 @@ import { loadEducationEnums, programHeadline, universityCycles } from './educati
 const inputClass = 'w-full px-3 py-2 text-sm bg-surface border-2 border-accent rounded-xl text-ink outline-none focus:border-alert';
 const actionBtn = 'inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-accent text-ink hover:opacity-95 disabled:opacity-50';
 const FACULTY_YEARS = ['BAC I', 'BAC II', 'BAC III', 'Master I', 'Master II'];
+const DEGREE_TYPES = [
+  ['BACHELOR', 'Bachelor / Licence'],
+  ['MASTER', 'Master'],
+  ['DOCTORATE', 'Doctorat / PhD'],
+  ['PROFESSIONAL_BACHELOR', 'Licence professionnelle'],
+  ['PROFESSIONAL_MASTER', 'Master professionnel'],
+  ['ENGINEERING', 'Diplôme d’ingénieur'],
+  ['MEDICAL', 'Diplôme médical / pharmaceutique'],
+  ['DUT', 'DUT / BTS'],
+  ['CERTIFICATE', 'Certificat'],
+  ['OTHER', 'Autre'],
+];
+const SELECTIVITY = [
+  ['OPEN', 'Ouvert sur dossier'],
+  ['SELECTIVE', 'Sélectif (concours / notes)'],
+  ['VERY_SELECTIVE', 'Très sélectif'],
+  ['RESTRICTED', 'Accès restreint (quota)'],
+];
 
 function asTuition(raw) {
   if (Array.isArray(raw?.schedules)) {
@@ -221,13 +239,27 @@ export default function UniversityStructure({ mode = 'faculties' }) {
 
   const cycleLabel = (value) => cycles.find((row) => row.value === value)?.label || value || 'Programme';
   const blankProgram = (level) => {
+    const details = {
+      degree_type: '',
+      degree_awarded: '',
+      credits: '',
+      admission_selectivity: '',
+      language_of_instruction: '',
+      entry_level: '',
+      exit_level: '',
+      semester_organization: '',
+      main_subjects: '',
+      admission_conditions: '',
+      internship_details: '',
+      career_outlook: '',
+    };
     if (level === 'MASTER') {
-      return { title: '', domain: '', level: 'MASTER', duration_years: '2', duration_label: '2 ans', unit: '', options: [], study_year_labels: [], tuition: { academic_year: '', schedules: [] }, is_public: true };
+      return { ...details, title: '', domain: '', level: 'MASTER', duration_years: '2', duration_label: '2 ans', unit: '', options: [], study_year_labels: [], tuition: { academic_year: '', schedules: [] }, is_public: true };
     }
     if (level === 'LICENCE') {
-      return { title: '', domain: '', level: 'LICENCE', duration_years: '3', duration_label: '3 ans', unit: '', options: [], study_year_labels: [], tuition: { academic_year: '', schedules: [] }, is_public: true };
+      return { ...details, title: '', domain: '', level: 'LICENCE', duration_years: '3', duration_label: '3 ans', unit: '', options: [], study_year_labels: [], tuition: { academic_year: '', schedules: [] }, is_public: true };
     }
-    return { title: '', domain: '', level: 'DOCTORATE', duration_years: '3', duration_label: '3 ans', unit: '', options: [], study_year_labels: [], tuition: { academic_year: '', schedules: [] }, is_public: true };
+    return { ...details, title: '', domain: '', level: 'DOCTORATE', duration_years: '3', duration_label: '3 ans', unit: '', options: [], study_year_labels: [], tuition: { academic_year: '', schedules: [] }, is_public: true };
   };
   const visiblePrograms = programs.filter((program) => {
     if (cycleFilter === 'MASTER') return program.level === 'MASTER';
@@ -263,6 +295,18 @@ export default function UniversityStructure({ mode = 'faculties' }) {
           level: editing.level,
           duration_years: editing.duration_years || null,
           duration_label: editing.duration_label || '',
+          degree_type: editing.degree_type || '',
+          degree_awarded: editing.degree_awarded || '',
+          credits: editing.credits === '' || editing.credits == null ? null : Number(editing.credits),
+          admission_selectivity: editing.admission_selectivity || '',
+          language_of_instruction: editing.language_of_instruction || '',
+          entry_level: editing.entry_level || '',
+          exit_level: editing.exit_level || '',
+          semester_organization: editing.semester_organization || '',
+          main_subjects: editing.main_subjects || '',
+          admission_conditions: editing.admission_conditions || '',
+          internship_details: editing.internship_details || '',
+          career_outlook: editing.career_outlook || '',
           unit: editing.level === 'MASTER' ? null : (editing.unit || null),
           options: editing.level === 'MASTER' ? [] : (Array.isArray(editing.options) ? editing.options : []),
           study_year_labels: editing.level === 'MASTER' ? [] : (Array.isArray(editing.study_year_labels) ? editing.study_year_labels : []),
@@ -555,6 +599,60 @@ export default function UniversityStructure({ mode = 'faculties' }) {
                 <label className="block text-xs font-semibold mb-1">Durée affichée</label>
                 <input className={inputClass} value={editing.duration_label || ''} onChange={(e) => setEditing({ ...editing, duration_label: e.target.value })} placeholder={editing.level === 'MASTER' ? '2 ans' : '3 ans'} />
               </div>
+              <label className="block text-xs font-semibold">
+                Type de diplôme
+                <select className={`${inputClass} mt-1`} value={editing.degree_type || ''} onChange={(e) => setEditing({ ...editing, degree_type: e.target.value })}>
+                  <option value="">À préciser</option>
+                  {DEGREE_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label className="block text-xs font-semibold">
+                Diplôme délivré
+                <input className={`${inputClass} mt-1`} value={editing.degree_awarded || ''} onChange={(e) => setEditing({ ...editing, degree_awarded: e.target.value })} placeholder="Licence en sciences informatiques" />
+              </label>
+              <label className="block text-xs font-semibold">
+                Crédits
+                <input type="number" min="0" step="1" className={`${inputClass} mt-1`} value={editing.credits ?? ''} onChange={(e) => setEditing({ ...editing, credits: e.target.value })} placeholder="Ex. 180" />
+              </label>
+              <label className="block text-xs font-semibold">
+                Sélectivité à l’admission
+                <select className={`${inputClass} mt-1`} value={editing.admission_selectivity || ''} onChange={(e) => setEditing({ ...editing, admission_selectivity: e.target.value })}>
+                  <option value="">À préciser</option>
+                  {SELECTIVITY.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label className="block text-xs font-semibold">
+                Langue(s) d’enseignement
+                <input className={`${inputClass} mt-1`} value={editing.language_of_instruction || ''} onChange={(e) => setEditing({ ...editing, language_of_instruction: e.target.value })} placeholder="Français, anglais" />
+              </label>
+              <label className="block text-xs font-semibold">
+                Niveau d’entrée
+                <input className={`${inputClass} mt-1`} value={editing.entry_level || ''} onChange={(e) => setEditing({ ...editing, entry_level: e.target.value })} placeholder="Diplôme d’État" />
+              </label>
+              <label className="block text-xs font-semibold">
+                Niveau de sortie
+                <input className={`${inputClass} mt-1`} value={editing.exit_level || ''} onChange={(e) => setEditing({ ...editing, exit_level: e.target.value })} placeholder="Licence" />
+              </label>
+              <label className="block text-xs font-semibold">
+                Organisation des semestres
+                <input className={`${inputClass} mt-1`} value={editing.semester_organization || ''} onChange={(e) => setEditing({ ...editing, semester_organization: e.target.value })} placeholder="6 semestres sur 3 ans" />
+              </label>
+              <label className="sm:col-span-2 block text-xs font-semibold">
+                Matières principales
+                <textarea rows={2} className={`${inputClass} mt-1`} value={editing.main_subjects || ''} onChange={(e) => setEditing({ ...editing, main_subjects: e.target.value })} placeholder="Décrivez les matières enseignées" />
+              </label>
+              <label className="sm:col-span-2 block text-xs font-semibold">
+                Conditions d’admission
+                <textarea rows={2} className={`${inputClass} mt-1`} value={editing.admission_conditions || ''} onChange={(e) => setEditing({ ...editing, admission_conditions: e.target.value })} placeholder="Prérequis, dossier ou concours" />
+              </label>
+              <label className="sm:col-span-2 block text-xs font-semibold">
+                Débouchés
+                <textarea rows={2} className={`${inputClass} mt-1`} value={editing.career_outlook || ''} onChange={(e) => setEditing({ ...editing, career_outlook: e.target.value })} placeholder="Métiers et secteurs accessibles" />
+              </label>
+              <label className="sm:col-span-2 block text-xs font-semibold">
+                Modalités de stage
+                <textarea rows={2} className={`${inputClass} mt-1`} value={editing.internship_details || ''} onChange={(e) => setEditing({ ...editing, internship_details: e.target.value })} placeholder="Stage obligatoire ou facultatif, durée, période…" />
+              </label>
               {editing.level !== 'MASTER' && (
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold mb-1">Faculté ou département</label>

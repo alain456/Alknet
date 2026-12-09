@@ -44,7 +44,6 @@ class EducationEnumChoicesView(APIView):
             'enrollment_documents_by_track': catalog_preview(),
             'ecofo_cycles': _pairs(EducationProfile.ECOFO_CYCLE_CHOICES),
             'post_orientations': _pairs(EducationProfile.POST_ORIENTATION_CHOICES),
-            'boarding_regimes': _pairs(EducationProfile.BOARDING_REGIME_CHOICES),
             'accreditation_levels': _pairs([
                 ('NATIONAL', 'Nationale (MESRS)'),
                 ('REGIONAL', 'Régionale (CAMES, IUCEA)'),

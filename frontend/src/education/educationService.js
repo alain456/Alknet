@@ -63,6 +63,23 @@ const educationService = {
   createUnit: (body) => api.post('education/units/', body, { auth: true }),
   updateUnit: (id, body) => api.patch(`education/units/${id}/`, body, { auth: true }),
   deleteUnit: (id) => api.delete(`education/units/${id}/`, { auth: true }),
+
+  listSchoolRegimes: () => api.get('education/regimes/?mine=1', { auth: true, noCache: true }),
+  createSchoolRegime: async (body) => {
+    const saved = await api.post('education/regimes/', body, { auth: true });
+    invalidateApiCache('education/profiles');
+    return saved;
+  },
+  updateSchoolRegime: async (id, body) => {
+    const saved = await api.patch(`education/regimes/${id}/`, body, { auth: true });
+    invalidateApiCache('education/profiles');
+    return saved;
+  },
+  deleteSchoolRegime: async (id) => {
+    const deleted = await api.delete(`education/regimes/${id}/`, { auth: true });
+    invalidateApiCache('education/profiles');
+    return deleted;
+  },
 };
 
 export default educationService;

@@ -4,11 +4,12 @@ import { Calendar, DollarSign, Stethoscope, Clock } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import hospitalService from '../hospitalService';
 import { ApiError } from '../../shared/api';
+import StatusBadge from '../../shared/components/StatusBadge';
 
 const normalizeList = (data) => (Array.isArray(data) ? data : (data?.results || []));
 
 const MONTHS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
-const SLICE_COLORS = ['#32667F', '#EA8B33', '#132F45', '#8AA8B8', '#F3B940', '#E1302A'];
+const SLICE_COLORS = ['#6842B1', '#9272CD', '#BBA9DC', '#159783', '#D9952F', '#BE344F'];
 
 function monthCounts(appointments, year) {
   const counts = Array(12).fill(0);
@@ -221,7 +222,7 @@ export default function HospitalDashboard() {
   if (loading) return <div className="p-8 text-ink font-semibold">Chargement du dashboard...</div>;
 
   return (
-    <div className="space-y-8 pb-10 text-ink">
+    <div className="admin-dashboard-theme space-y-8 pb-10 text-ink">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-ink">Tableau de bord</h1>
@@ -256,7 +257,7 @@ export default function HospitalDashboard() {
               <article key={item.label} className="rounded-3xl bg-white p-5 shadow-sm">
                 <item.icon className="w-5 h-5 text-accent" />
                 <p className="mt-4 text-sm text-ink-muted">{item.label}</p>
-                <p className="mt-1 text-2xl font-extrabold text-ink break-words">{item.value}</p>
+                <p className="mt-1 text-2xl font-extrabold text-ink wrap-break-word">{item.value}</p>
               </article>
             ))}
           </div>
@@ -273,7 +274,7 @@ export default function HospitalDashboard() {
                         className="w-full rounded-t-md"
                         style={{
                           height: `${Math.max(count ? 8 : 0, (count / barMax) * 100)}%`,
-                          backgroundColor: index === new Date().getMonth() ? '#EA8B33' : '#32667F',
+                          backgroundColor: index === new Date().getMonth() ? '#9272CD' : '#6842B1',
                         }}
                         title={`${MONTHS[index]} : ${count}`}
                       />
@@ -297,7 +298,7 @@ export default function HospitalDashboard() {
             {secondary.map((item) => (
               <div key={item.label} className="rounded-3xl bg-white px-4 py-3 shadow-sm">
                 <p className="text-xs text-ink-muted">{item.label}</p>
-                <p className="mt-1 text-lg font-extrabold text-ink break-words">{item.value}</p>
+                <p className="mt-1 text-lg font-extrabold text-ink wrap-break-word">{item.value}</p>
               </div>
             ))}
           </div>
@@ -323,9 +324,7 @@ export default function HospitalDashboard() {
                           <p className="text-xs text-ink-muted mt-0.5">{apt.appointment_date}</p>
                         )}
                       </div>
-                      <span className="text-xs font-bold text-ink whitespace-nowrap bg-surface px-2 py-1 rounded-full">
-                        {apt.status_display || apt.status}
-                      </span>
+                      <StatusBadge status={apt.status} label={apt.status_display || apt.status} className="shrink-0" />
                     </li>
                   ))}
                 </ul>
@@ -347,7 +346,7 @@ export default function HospitalDashboard() {
                     <li key={inv.id} className="flex items-start justify-between gap-3 py-3 text-sm">
                       <div className="min-w-0">
                         <p className="font-bold text-ink">{inv.patient_name || inv.invoice_number || 'Facture'}</p>
-                        <p className="text-ink-muted">{inv.status_display || inv.status}</p>
+                        <StatusBadge status={inv.status} label={inv.status_display || inv.status} />
                       </div>
                       <span className="text-sm font-bold text-ink whitespace-nowrap">
                         {formatCurrency(inv.amount)}

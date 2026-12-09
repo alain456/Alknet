@@ -3,7 +3,7 @@ from rest_framework import serializers
 from businesses.models import Business
 
 from .geo import reference_areas
-from .models import EducationProfile, EducationProgram, EducationUnit
+from .models import EducationProfile, EducationProgram, EducationUnit, SchoolRegime
 
 
 class ClassItemSerializer(serializers.Serializer):
@@ -113,6 +113,40 @@ class EducationUnitSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         data['tuition'] = normalize_tuition(instance.tuition)
         return data
+
+
+class SchoolRegimeSerializer(serializers.ModelSerializer):
+    OPTIONAL_AMOUNT_FIELDS = (
+        'registration_fee_bif',
+        'monthly_fee_bif',
+        'housing_fee_bif',
+        'meals_fee_bif',
+    )
+
+    class Meta:
+        model = SchoolRegime
+        fields = [
+            'id', 'name', 'description', 'housing', 'meals', 'schedule',
+            'registration_fee_bif', 'monthly_fee_bif',
+            'housing_included', 'housing_fee_bif',
+            'meals_included', 'meals_fee_bif',
+            'conditions',
+            'created_at', 'updated_at',
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def to_internal_value(self, data):
+        data = data.copy()
+        for field in self.OPTIONAL_AMOUNT_FIELDS:
+            if data.get(field) == '':
+                data[field] = None
+        return super().to_internal_value(data)
+
+    def validate_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError('Le nom du régime est obligatoire.')
+        return value
 
 
 class EducationProgramSerializer(serializers.ModelSerializer):
@@ -226,9 +260,7 @@ class EducationProfileSerializer(serializers.ModelSerializer):
     operational_status_label = serializers.CharField(
         source='get_operational_status_display', read_only=True,
     )
-    boarding_regime_label = serializers.CharField(
-        source='get_boarding_regime_display', read_only=True, default='',
-    )
+    school_regimes = serializers.SerializerMethodField()
     nearby_areas = serializers.SerializerMethodField()
     active_calendar = serializers.SerializerMethodField()
 
@@ -247,7 +279,8 @@ class EducationProfileSerializer(serializers.ModelSerializer):
             'active_calendar',
             'library_hours', 'library_access', 'library_contact',
             'internship_required', 'internship_duration', 'internship_period', 'internship_contact',
-            'has_scholarships', 'has_boarding', 'boarding_regime', 'boarding_regime_label', 'has_campus',
+            'has_scholarships', 'has_boarding', 'has_campus',
+            'school_regimes',
             'has_evening_courses', 'has_distance_learning',
             'offers_prescolaire', 'offers_ecofo', 'offers_post_fondamental', 'ecofo_cycles',
             'ecofo_classes', 'post_fondamental_sections',
@@ -267,6 +300,12 @@ class EducationProfileSerializer(serializers.ModelSerializer):
 
     def get_nearby_areas(self, obj):
         return reference_areas(obj.business)
+
+    def get_school_regimes(self, obj):
+        if getattr(obj.business.primary_category, 'slug', '') != 'ecole':
+            return []
+        regimes = obj.business.education_school_regimes.all()
+        return SchoolRegimeSerializer(regimes, many=True).data
 
     def get_active_calendar(self, obj):
         """Dates de l'inscription ouverte. Les dates de la fiche restent si aucune inscription n'en a."""
@@ -327,12 +366,6 @@ class EducationProfileWriteSerializer(EducationProfileSerializer):
                 data[field] = None
         return super().to_internal_value(data)
 
-    def validate(self, attrs):
-        regime = attrs.get('boarding_regime', getattr(self.instance, 'boarding_regime', ''))
-        if 'boarding_regime' in attrs:
-            attrs['has_boarding'] = bool(regime) and regime != 'EXTERNE'
-        return attrs
-
 
 class EducationProfileListSerializer(serializers.ModelSerializer):
     """Version allégée pour la liste publique."""
@@ -354,9 +387,7 @@ class EducationProfileListSerializer(serializers.ModelSerializer):
     establishment_type_label = serializers.CharField(
         source='get_establishment_type_display', read_only=True, default='',
     )
-    boarding_regime_label = serializers.CharField(
-        source='get_boarding_regime_display', read_only=True, default='',
-    )
+    school_regimes = serializers.SerializerMethodField()
     accreditation_level_label = serializers.CharField(
         source='get_accreditation_level_display', read_only=True, default='',
     )
@@ -364,6 +395,12 @@ class EducationProfileListSerializer(serializers.ModelSerializer):
     def get_business_logo(self, obj):
         from profiles.images import display_business_logo
         return display_business_logo(obj.business)
+
+    def get_school_regimes(self, obj):
+        if getattr(obj.business.primary_category, 'slug', '') != 'ecole':
+            return []
+        regimes = obj.business.education_school_regimes.all()
+        return SchoolRegimeSerializer(regimes, many=True).data
 
     class Meta:
         model = EducationProfile
@@ -373,7 +410,8 @@ class EducationProfileListSerializer(serializers.ModelSerializer):
             'latitude', 'longitude',
             'category_name', 'category_slug', 'establishment_type',
             'establishment_type_label', 'operational_status', 'short_description',
-            'has_scholarships', 'has_boarding', 'boarding_regime', 'boarding_regime_label', 'has_campus',
+            'has_scholarships', 'has_boarding', 'has_campus',
+            'school_regimes',
             'has_evening_courses', 'has_distance_learning',
             'offers_prescolaire', 'offers_ecofo', 'offers_post_fondamental',
             # University-specific fields for public list

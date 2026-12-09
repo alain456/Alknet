@@ -279,6 +279,13 @@ export default function PublicUniversityEnrollment({ campaign, campaignId }) {
           <h1 className="text-2xl sm:text-3xl font-extrabold">{campaign.program_title}</h1>
           <p className="text-sm">Année académique {campaign.academic_year}</p>
           <p className="text-sm">{feeAmount > 0 ? feeLabel : 'Inscription gratuite'}</p>
+          {campaign.capacity_summary && (
+            <p className="text-sm">
+              {campaign.capacity_summary.seats == null
+                ? 'Candidatures ouvertes sans limite de capacité.'
+                : `${campaign.capacity_summary.remaining} place${campaign.capacity_summary.remaining === 1 ? '' : 's'} restante${campaign.capacity_summary.remaining === 1 ? '' : 's'} sur ${campaign.capacity_summary.seats}. Les candidatures suivantes seront placées en liste d’attente.`}
+            </p>
+          )}
         </div>
       </div>
       <form onSubmit={submit} className="max-w-3xl mx-auto px-4 py-6 space-y-4">

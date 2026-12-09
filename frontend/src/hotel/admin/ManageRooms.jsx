@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, Trash2, Power, Search, X, CheckCircle } from 'lucide-react';
+import { Pencil, Plus, Trash2, Power, Search, X, CheckCircle, ImagePlus } from 'lucide-react';
 import hotelService, { listOf } from '../hotelService';
 import { HotelPage, Panel, fieldClass, btnPrimary, btnGhost, btnIcon, btnIconDanger, Empty } from '../ui';
 import { useHotelPerm } from '../useHotelPerm';
+import { readImageAsDataUrl } from '../../shared/components/BusinessRegistrationForm';
 
 const OPS = [
   { value: 'AVAILABLE', label: 'Disponible' },
@@ -28,10 +29,12 @@ const emptyForm = {
   number: '',
   floor: '',
   room_type: '',
+  description: '',
   operational_status: 'AVAILABLE',
   housekeeping_status: 'READY',
   maintenance_status: '',
   amenities_text: '',
+  photos: [],
   commissioned_at: '',
   is_active: true,
 };
@@ -54,10 +57,12 @@ function formFromItem(item) {
     number: item.number || '',
     floor: item.floor || '',
     room_type: item.room_type || '',
+    description: item.description || '',
     operational_status: item.operational_status || 'AVAILABLE',
     housekeeping_status: item.housekeeping_status || 'READY',
     maintenance_status: item.maintenance_status || '',
     amenities_text: amenitiesToText(item.amenities),
+    photos: Array.isArray(item.photos) ? item.photos.filter(Boolean) : [],
     commissioned_at: item.commissioned_at || '',
     is_active: item.is_active !== false,
   };
@@ -68,10 +73,12 @@ function payloadFromForm(form) {
     number: String(form.number || '').trim(),
     floor: String(form.floor || '').trim(),
     room_type: form.room_type,
+    description: String(form.description || '').trim(),
     operational_status: form.operational_status,
     housekeeping_status: form.housekeeping_status,
     maintenance_status: String(form.maintenance_status || '').trim(),
     amenities: textToAmenities(form.amenities_text),
+    photos: Array.isArray(form.photos) ? form.photos.filter(Boolean) : [],
     commissioned_at: form.commissioned_at || null,
     is_active: Boolean(form.is_active),
   };
@@ -351,6 +358,70 @@ export default function ManageRooms() {
                 value={form.maintenance_status}
                 onChange={(e) => setForm({ ...form, maintenance_status: e.target.value })}
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-ink-muted mb-1">Description publique</label>
+              <textarea
+                rows={3}
+                className={fieldClass}
+                placeholder="Décrivez cette chambre, sa vue et ses particularités…"
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-ink-muted mb-1 flex items-center gap-1.5">
+                <ImagePlus className="w-3.5 h-3.5 text-accent" /> Photos publiques
+              </label>
+              <p className="text-[11px] text-ink-muted mb-2">
+                La première photo sert de couverture. Jusqu’à 6 photos; le type reste le fallback.
+              </p>
+              <div className="flex flex-wrap gap-2 mb-2">
+                {(form.photos || []).map((src, i) => (
+                  <div key={i} className="relative w-16 h-16 rounded-xl overflow-hidden border-2 border-accent">
+                    <img src={src} alt="" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      title="Retirer"
+                      onClick={() => setForm((f) => ({
+                        ...f,
+                        photos: (f.photos || []).filter((_, idx) => idx !== i),
+                      }))}
+                      className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-alert text-white text-xs font-bold leading-none"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {(form.photos || []).length < 6 && (
+                <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-accent bg-primary/5 text-xs font-bold text-ink cursor-pointer hover:bg-primary/10">
+                  <ImagePlus className="w-4 h-4 text-accent" />
+                  Ajouter une photo
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        const dataUrl = await readImageAsDataUrl(file, { maxSide: 1200, quality: 0.78 });
+                        setForm((f) => ({
+                          ...f,
+                          photos: [...(f.photos || []), dataUrl].slice(0, 6),
+                        }));
+                        setErr('');
+                      } catch (ex) {
+                        setErr(ex.message || 'Impossible de charger cette image.');
+                      }
+                    }}
+                  />
+                </label>
+              )}
             </div>
 
             <div>
