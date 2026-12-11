@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../shared/api';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 import hospitalService, { APPOINTMENT_STATUS_LABELS } from '../hospital/hospitalService';
 import retailService, { ORDER_STATUS_LABELS as RETAIL_ORDER_LABELS } from '../retail/retailService';
 import wholesaleService, {
@@ -1012,11 +1013,7 @@ export default function BusinessClientHistoryPage() {
                 />
               </div>
 
-              {anticipateError && (
-                <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2">
-                  {anticipateError}
-                </p>
-              )}
+              <FormFeedback pending={anticipateBusy} error={anticipateError} />
 
               <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
                 <button
@@ -1027,14 +1024,14 @@ export default function BusinessClientHistoryPage() {
                 >
                   Annuler
                 </button>
-                <button
-                  type="submit"
-                  disabled={anticipateBusy || !anticipateReason.trim()}
+                <FormSubmitButton
+                  busy={anticipateBusy}
+                  busyLabel="Envoi…"
+                  disabled={!anticipateReason.trim()}
                   className="px-5 py-3 bg-amber-600 hover:bg-amber-700 text-ink rounded-xl text-sm font-bold disabled:opacity-50 inline-flex items-center justify-center gap-2"
                 >
-                  <Clock className="w-4 h-4" />
-                  {anticipateBusy ? 'Envoi…' : 'Envoyer à l\'hôpital'}
-                </button>
+                  <><Clock className="w-4 h-4" /> Envoyer à l&apos;hôpital</>
+                </FormSubmitButton>
               </div>
             </div>
           </form>
@@ -1081,11 +1078,7 @@ export default function BusinessClientHistoryPage() {
                   className="mt-2 w-full px-4 py-3 border-2 border-gray-200 focus:border-teal-500 rounded-xl text-sm dark:bg-gray-950 dark:border-gray-700 outline-none"
                 />
               </div>
-              {messageError && (
-                <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2">
-                  {messageError}
-                </p>
-              )}
+              <FormFeedback pending={messageBusy} error={messageError} />
               <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
@@ -1095,14 +1088,14 @@ export default function BusinessClientHistoryPage() {
                 >
                   Annuler
                 </button>
-                <button
-                  type="submit"
-                  disabled={messageBusy || !messageText.trim()}
+                <FormSubmitButton
+                  busy={messageBusy}
+                  busyLabel="Envoi…"
+                  disabled={!messageText.trim()}
                   className="px-5 py-3 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-sm font-bold disabled:opacity-50 inline-flex items-center justify-center gap-2"
                 >
-                  <MessageSquare className="w-4 h-4" />
-                  {messageBusy ? 'Envoi…' : 'Envoyer'}
-                </button>
+                  <><MessageSquare className="w-4 h-4" /> Envoyer</>
+                </FormSubmitButton>
               </div>
             </div>
           </form>
@@ -1175,11 +1168,7 @@ export default function BusinessClientHistoryPage() {
                   className="mt-1 w-full px-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm"
                 />
               </div>
-              {rescheduleError && (
-                <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2">
-                  {rescheduleError}
-                </p>
-              )}
+              <FormFeedback pending={rescheduleBusy} error={rescheduleError} />
               <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
@@ -1189,14 +1178,14 @@ export default function BusinessClientHistoryPage() {
                 >
                   Annuler
                 </button>
-                <button
-                  type="submit"
-                  disabled={rescheduleBusy || !rescheduleReason.trim()}
+                <FormSubmitButton
+                  busy={rescheduleBusy}
+                  busyLabel="Envoi…"
+                  disabled={!rescheduleReason.trim()}
                   className="px-5 py-3 bg-amber-600 hover:bg-amber-700 text-ink rounded-xl text-sm font-bold disabled:opacity-50 inline-flex items-center justify-center gap-2"
                 >
-                  <Clock className="w-4 h-4" />
-                  {rescheduleBusy ? 'Envoi…' : 'Envoyer à l’hôtel'}
-                </button>
+                  <><Clock className="w-4 h-4" /> Envoyer à l’hôtel</>
+                </FormSubmitButton>
               </div>
             </div>
           </form>

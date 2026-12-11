@@ -115,7 +115,8 @@ class RoomTypeSerializer(serializers.ModelSerializer):
         model = RoomType
         fields = (
             'id', 'hotel', 'name', 'description', 'capacity_adults', 'capacity_children',
-            'bed_configuration', 'surface_m2', 'amenities', 'base_price', 'photos', 'category',
+            'bedrooms_count', 'bed_configuration', 'surface_m2', 'amenities', 'highlights',
+            'base_price', 'photos', 'category', 'category_description',
             'is_active', 'created_at', 'rooms_count',
         )
         read_only_fields = ('id', 'hotel', 'created_at', 'rooms_count')
@@ -127,9 +128,10 @@ class RoomSerializer(serializers.ModelSerializer):
     class Meta:
         model = Room
         fields = (
-            'id', 'hotel', 'room_type', 'room_type_name', 'number', 'floor', 'description',
+            'id', 'hotel', 'room_type', 'room_type_name', 'number', 'name', 'slug', 'tagline',
+            'floor', 'description',
             'operational_status', 'housekeeping_status', 'maintenance_status',
-            'amenities', 'photos', 'commissioned_at', 'is_active', 'created_at',
+            'amenities', 'highlights', 'photos', 'commissioned_at', 'is_active', 'created_at',
         )
         read_only_fields = ('id', 'hotel', 'created_at')
 
@@ -142,27 +144,74 @@ class RoomSerializer(serializers.ModelSerializer):
 
 class PublicRoomSerializer(serializers.ModelSerializer):
     room_type_name = serializers.CharField(source='room_type.name', read_only=True)
+    display_name = serializers.SerializerMethodField()
     capacity_adults = serializers.IntegerField(source='room_type.capacity_adults', read_only=True)
     capacity_children = serializers.IntegerField(source='room_type.capacity_children', read_only=True)
+    capacity_persons = serializers.SerializerMethodField()
+    bedrooms_count = serializers.IntegerField(source='room_type.bedrooms_count', read_only=True)
     bed_configuration = serializers.CharField(source='room_type.bed_configuration', read_only=True)
     surface_m2 = serializers.DecimalField(
         source='room_type.surface_m2', max_digits=8, decimal_places=2, read_only=True,
     )
     category = serializers.CharField(source='room_type.category', read_only=True)
+    category_description = serializers.CharField(source='room_type.category_description', read_only=True)
     base_price = serializers.DecimalField(
         source='room_type.base_price', max_digits=12, decimal_places=2, read_only=True,
     )
+    from_price = serializers.SerializerMethodField()
+    from_currency = serializers.SerializerMethodField()
     description = serializers.SerializerMethodField()
     photos = serializers.SerializerMethodField()
     amenities = serializers.SerializerMethodField()
+    highlights = serializers.SerializerMethodField()
 
     class Meta:
         model = Room
         fields = (
-            'id', 'number', 'room_type', 'room_type_name', 'description', 'photos',
-            'amenities', 'capacity_adults', 'capacity_children', 'bed_configuration',
-            'surface_m2', 'category', 'base_price',
+            'id', 'number', 'name', 'slug', 'display_name', 'tagline',
+            'room_type', 'room_type_name', 'description', 'photos',
+            'amenities', 'highlights', 'capacity_adults', 'capacity_children',
+            'capacity_persons', 'bedrooms_count', 'bed_configuration',
+            'surface_m2', 'category', 'category_description', 'base_price',
+            'from_price', 'from_currency',
         )
+
+    def _cheapest_rate(self, obj):
+        context_rates = (self.context or {}).get('cheapest_rates') or {}
+        if context_rates:
+            return context_rates.get(str(obj.room_type_id))
+        rates = getattr(obj, '_public_cheapest_rates', None)
+        if rates is None:
+            from .models import RatePlan
+
+            rates = (
+                RatePlan.objects.filter(
+                    hotel_id=obj.hotel_id, room_type_id=obj.room_type_id, is_active=True,
+                )
+                .order_by('price_per_night')
+                .first()
+            )
+            obj.__dict__['_public_cheapest_rates'] = rates
+        return rates
+
+    def get_display_name(self, obj):
+        return obj.display_name
+
+    def get_capacity_persons(self, obj):
+        return (obj.room_type.capacity_adults or 0) + (obj.room_type.capacity_children or 0)
+
+    def get_from_price(self, obj):
+        rate = self._cheapest_rate(obj)
+        if rate is not None:
+            return str(rate.price_per_night)
+        return str(obj.room_type.base_price or '0')
+
+    def get_from_currency(self, obj):
+        rate = self._cheapest_rate(obj)
+        if rate is not None and rate.currency:
+            return rate.currency
+        profile = getattr(obj.hotel, 'hotel_profile', None)
+        return getattr(profile, 'currency', '') or 'BIF'
 
     def get_description(self, obj):
         return obj.description or obj.room_type.description
@@ -172,6 +221,9 @@ class PublicRoomSerializer(serializers.ModelSerializer):
 
     def get_amenities(self, obj):
         return list(dict.fromkeys([*(obj.room_type.amenities or []), *(obj.amenities or [])]))
+
+    def get_highlights(self, obj):
+        return list(obj.highlights or []) or list(obj.room_type.highlights or [])
 
 
 class PublicRoomCardSerializer(PublicRoomSerializer):
@@ -331,7 +383,7 @@ class ReservationSerializer(serializers.ModelSerializer):
             'reschedule_reason', 'reschedule_admin_note',
             'reschedule_requested_at', 'reschedule_resolved_at',
             'departure_reminder_sent_at', 'departure_reminder_note',
-            'amount_per_night', 'total_amount', 'currency',
+            'amount_per_night', 'total_amount', 'extras', 'currency',
             'payment_status', 'payment_method', 'payer_phone',
             'payment_provider_reference', 'payment_merchant_account',
             'paid_at', 'payment_note',

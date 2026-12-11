@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import BurundiPayPayerField from '../shared/components/BurundiPayPayerField';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 import OrderPaymentSuccess from '../shared/components/OrderPaymentSuccess';
 import wholesaleService, { PROFORMA_STATUS_LABELS } from './wholesaleService';
 
@@ -339,7 +340,7 @@ export default function WholesaleCart() {
               onChange={setPayerBurundiPay}
               amountLabel={money(confirmCart.total_amount)}
             />
-            {error && <p className="text-sm text-alert font-medium">{error}</p>}
+            <FormFeedback pending={busy} error={error} />
             <label className="flex items-start gap-2 text-sm text-ink">
               <input
                 type="checkbox"
@@ -353,14 +354,16 @@ export default function WholesaleCart() {
               <button type="button" onClick={() => setConfirmCart(null)} className="px-4 py-2 border-2 border-border rounded-xl font-semibold">
                 Annuler
               </button>
-              <button
+              <FormSubmitButton
                 type="button"
-                disabled={!confirmChecked || busy}
+                busy={busy}
+                busyLabel="Envoi…"
+                disabled={!confirmChecked}
                 onClick={sendOrder}
                 className="px-4 py-2 bg-primary text-surface rounded-xl font-bold border-2 border-accent disabled:opacity-50"
               >
-                {busy ? 'Envoi…' : 'Confirmer et envoyer'}
-              </button>
+                Confirmer et envoyer
+              </FormSubmitButton>
             </div>
           </div>
         </div>

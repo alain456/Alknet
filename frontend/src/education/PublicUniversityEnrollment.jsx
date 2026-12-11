@@ -4,6 +4,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight, FileText, GraduationCap, Spark
 import { api } from '../shared/api';
 import { useAuth } from '../context/AuthContext';
 import EnrollmentPaymentChoice from './EnrollmentPaymentChoice';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 import { downloadApplicationPdf } from './dossierPdf';
 import { isValidBurundiPayPhone, normalizeBurundiPayPhone } from '../shared/components/burundiPayPhone';
 
@@ -305,7 +306,7 @@ export default function PublicUniversityEnrollment({ campaign, campaignId }) {
             </li>
           ))}
         </ol>
-        {error && <p className="rounded-xl border border-alert bg-alert/10 px-4 py-3 text-sm font-medium">{error}</p>}
+        <FormFeedback pending={submitting} error={error} />
         {!campaign.open_today && (
           <p className="rounded-xl bg-surface ring-1 ring-border px-4 py-3 text-sm text-ink">
             Les inscriptions ouvrent le {campaign.opens_on}. Vous pouvez préparer le dossier ; l’envoi sera possible à partir de cette date.
@@ -472,9 +473,9 @@ export default function PublicUniversityEnrollment({ campaign, campaignId }) {
               Continuer <ChevronRight className="w-4 h-4" />
             </button>
           ) : (
-            <button type="submit" className="flex-1 px-4 py-2.5 rounded-xl bg-accent text-ink text-sm font-bold disabled:opacity-50" disabled={submitting || !campaign.open_today}>
-              {submitting ? 'Envoi…' : 'Soumettre'}
-            </button>
+            <FormSubmitButton busy={submitting} busyLabel="Envoi…" disabled={!campaign.open_today} className="flex-1 px-4 py-2.5 rounded-xl bg-accent text-ink text-sm font-bold disabled:opacity-50">
+              Soumettre
+            </FormSubmitButton>
           )}
         </div>
       </form>

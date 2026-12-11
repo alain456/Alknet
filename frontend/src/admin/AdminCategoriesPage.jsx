@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Search, LayoutGrid, Type, Plus, X, Building2, Pill, Stethoscope, Hotel, Store, Laptop, HardHat, Sprout, Car, GraduationCap, Briefcase, ChevronRight, Edit, Trash2, FolderPlus, List, Layers, Tag, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api, { invalidateApiCache } from '../shared/api';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState([]);
@@ -14,6 +15,7 @@ export default function AdminCategoriesPage() {
   const [editingCategory, setEditingCategory] = useState(null);
   const [isCreatingSectorOnly, setIsCreatingSectorOnly] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
   const [busyId, setBusyId] = useState('');
   const { token } = useAuth();
 
@@ -69,6 +71,7 @@ export default function AdminCategoriesPage() {
   };
 
   const openCreateSectorModal = () => {
+    setSuccessMessage('');
     setEditingCategory(null);
     setIsCreatingSectorOnly(true);
     setFormData({ name: '', slug: '', description: '', icon: 'Building2', parent: '', module: '' });
@@ -76,6 +79,7 @@ export default function AdminCategoriesPage() {
   };
 
   const openCreateSubCategoryModal = (presetParentId = '') => {
+    setSuccessMessage('');
     setEditingCategory(null);
     setIsCreatingSectorOnly(false);
     const parentId = presetParentId || (parentCategories.length > 0 ? parentCategories[0].id : '');
@@ -84,6 +88,7 @@ export default function AdminCategoriesPage() {
   };
 
   const openEditModal = (category) => {
+    setSuccessMessage('');
     setEditingCategory(category);
     setIsCreatingSectorOnly(!category.parent);
     setFormData({
@@ -160,6 +165,7 @@ export default function AdminCategoriesPage() {
     e.preventDefault();
     setSubmitting(true);
     setFormError(null);
+    setSuccessMessage('');
     try {
       const payload = {
         name: formData.name,
@@ -199,6 +205,7 @@ export default function AdminCategoriesPage() {
       setIsModalOpen(false);
       setEditingCategory(null);
       setFormData({ name: '', slug: '', description: '', icon: 'Building2', parent: '', module: '' });
+      setSuccessMessage('Catégorie enregistrée.');
       invalidateApiCache('business-categories');
       fetchCategories();
     } catch (err) {
@@ -242,6 +249,7 @@ export default function AdminCategoriesPage() {
 
   return (
     <div className="space-y-6 max-w-350 mx-auto">
+      <FormFeedback success={successMessage} />
       
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -612,11 +620,7 @@ export default function AdminCategoriesPage() {
 
             <form onSubmit={handleFormSubmit} className="space-y-4">
               
-              {formError && (
-                <div className="p-3 bg-red-100 dark:bg-red-900/30 border border-red-300 dark:border-red-800 text-red-700 dark:text-red-400 text-sm font-semibold rounded-lg">
-                  {formError}
-                </div>
-              )}
+              <FormFeedback error={formError} />
 
               {!isCreatingSectorOnly && (
                 <div>
@@ -726,13 +730,13 @@ export default function AdminCategoriesPage() {
                 >
                   Annuler
                 </button>
-                <button 
-                  type="submit"
-                  disabled={submitting}
+                <FormSubmitButton
+                  busy={submitting}
+                  busyLabel="Enregistrement…"
                   className="px-4 py-2 text-xs font-semibold bg-green-700 text-white rounded-md hover:bg-green-800 disabled:opacity-50"
                 >
-                  {submitting ? 'Enregistrement...' : 'Enregistrer'}
-                </button>
+                  Enregistrer
+                </FormSubmitButton>
               </div>
             </form>
           </div>

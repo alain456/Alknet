@@ -4,6 +4,7 @@ import api from '../shared/api';
 import { userHasPlatformPerm } from '../auth/platformPermissions';
 import { useAuth } from '../context/AuthContext';
 import PasswordInput from '../shared/components/PasswordInput';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 
 const EMPTY_FORM = {
   email: '',
@@ -287,8 +288,7 @@ export default function AdminPlatformRolesPage() {
           Actualiser
         </button>
       </header>
-      {error && <div className="p-3 rounded-xl bg-alert/10 text-alert text-sm">{error}</div>}
-      {message && <div className="p-3 rounded-xl bg-primary/10 text-primary text-sm">{message}</div>}
+      <FormFeedback error={error} success={message} />
 
       {canCreate && (
         <section className="rounded-3xl bg-white p-5 space-y-4">
@@ -298,6 +298,7 @@ export default function AdminPlatformRolesPage() {
               Le compte se connecte immédiatement avec le rôle choisi.
             </p>
           </div>
+          <FormFeedback pending={creating} error={error} />
           <form onSubmit={createActor} className="grid md:grid-cols-2 gap-3">
             <label className="text-xs font-semibold text-ink-muted">
               Prénom
@@ -360,13 +361,9 @@ export default function AdminPlatformRolesPage() {
               </select>
             </label>
             <div className="md:col-span-2">
-              <button
-                type="submit"
-                disabled={creating}
-                className={primaryBtn}
-              >
-                {creating ? 'Création…' : 'Créer et attribuer le rôle'}
-              </button>
+              <FormSubmitButton busy={creating} busyLabel="Création…" className={primaryBtn}>
+                Créer et attribuer le rôle
+              </FormSubmitButton>
             </div>
           </form>
         </section>
@@ -643,6 +640,7 @@ export default function AdminPlatformRolesPage() {
               </div>
             ) : (
               <form onSubmit={saveActor} className="p-5 grid gap-3">
+                <FormFeedback pending={modalBusy} error={error} />
                 <label className="text-xs font-semibold text-ink-muted">
                   Prénom
                   <input
@@ -721,13 +719,9 @@ export default function AdminPlatformRolesPage() {
                   >
                     Annuler
                   </button>
-                  <button
-                    type="submit"
-                    disabled={modalBusy}
-                    className={primaryBtn}
-                  >
-                    {modalBusy ? 'Enregistrement…' : 'Enregistrer'}
-                  </button>
+                  <FormSubmitButton busy={modalBusy} busyLabel="Enregistrement…" className={primaryBtn}>
+                    Enregistrer
+                  </FormSubmitButton>
                 </div>
               </form>
             )}

@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import {
   MapPin, Plus, Edit, Trash2, RefreshCw, ChevronRight, ChevronDown,
-  Building, Layers, Search, CheckCircle, AlertCircle, Navigation, Map
+  Building, Layers, Search, Navigation, Map
 } from 'lucide-react';
 import api from '../shared/api';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 
 export default function AdminLocationsPage() {
   const [treeData, setTreeData] = useState([]);
@@ -250,19 +251,11 @@ export default function AdminLocationsPage() {
         </div>
       </div>
 
-      {actionMessage && (
-        <div className={`p-4 rounded-xl text-sm font-medium flex items-center justify-between ${
-          actionMessage.type === 'success' 
-            ? 'bg-green-50 dark:bg-green-900/40 text-green-800 dark:text-green-200 border border-green-200' 
-            : 'bg-red-50 dark:bg-red-900/40 text-red-800 dark:text-red-200 border border-red-200'
-        }`}>
-          <div className="flex items-center gap-2">
-            {actionMessage.type === 'success' ? <CheckCircle className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
-            <span>{actionMessage.text}</span>
-          </div>
-          <button onClick={() => setActionMessage(null)} className="text-xs underline font-bold">Fermer</button>
-        </div>
-      )}
+      <FormFeedback
+        pending={isSubmitting}
+        error={actionMessage?.type === 'error' ? actionMessage.text : ''}
+        success={actionMessage?.type === 'success' ? actionMessage.text : ''}
+      />
 
       {/* Search Filter */}
       <div className="relative w-full max-w-md">
@@ -694,13 +687,13 @@ export default function AdminLocationsPage() {
                   Annuler
                 </button>
 
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
+                <FormSubmitButton
+                  busy={isSubmitting}
+                  busyLabel="Enregistrement…"
                   className="px-5 py-2 rounded-xl text-xs font-semibold bg-green-700 hover:bg-green-800 text-white shadow-sm transition cursor-pointer"
                 >
-                  {isSubmitting ? 'Enregistrement...' : 'Valider'}
-                </button>
+                  Valider
+                </FormSubmitButton>
               </div>
             </form>
           </div>

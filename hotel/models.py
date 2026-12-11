@@ -174,16 +174,27 @@ class RoomType(models.Model):
     description = models.TextField(blank=True, default='')
     capacity_adults = models.PositiveSmallIntegerField(default=2)
     capacity_children = models.PositiveSmallIntegerField(default=0)
+    # Hébergements nommés regroupés en sections (« Villas », « Bungalows ») :
+    # nombre de chambres du logement et description de la section publique.
+    bedrooms_count = models.PositiveSmallIntegerField(default=1)
     bed_configuration = models.CharField(max_length=120, blank=True, default='')
     surface_m2 = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     amenities = models.JSONField(default=list, blank=True)
+    highlights = models.JSONField(
+        default=list, blank=True,
+        help_text='Points forts affichés sur la fiche publique du logement.',
+    )
     base_price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
     photos = models.JSONField(default=list, blank=True)
     category = models.CharField(
         max_length=80,
         blank=True,
         default='',
-        help_text='Libellé affiché côté client (ex. confort, luxe, suite)',
+        help_text='Section publique de regroupement (ex. Villas, Bungalows, Tentes safari)',
+    )
+    category_description = models.TextField(
+        blank=True, default='',
+        help_text='Introduction de la section publique (premier texte renseigné utilisé).',
     )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(default=timezone.now)
@@ -219,12 +230,22 @@ class Room(models.Model):
     hotel = models.ForeignKey(Business, on_delete=models.CASCADE, related_name='hotel_rooms')
     room_type = models.ForeignKey(RoomType, on_delete=models.PROTECT, related_name='rooms')
     number = models.CharField(max_length=30)
+    # Logement nommé (ex. « Villa Hibiscus ») : nom propre + slug
+    # public + accroche courte. Le numéro reste l'identifiant d'exploitation
+    # (réception / ménage), le nom sert la vitrine publique.
+    name = models.CharField(max_length=120, blank=True, default='')
+    slug = models.CharField(max_length=140, blank=True, default='')
+    tagline = models.CharField(max_length=255, blank=True, default='')
     floor = models.CharField(max_length=30, blank=True, default='')
     description = models.TextField(blank=True, default='')
     operational_status = models.CharField(max_length=30, choices=OPERATIONAL, default='AVAILABLE')
     housekeeping_status = models.CharField(max_length=30, choices=HOUSEKEEPING, default='READY')
     maintenance_status = models.CharField(max_length=30, blank=True, default='')
     amenities = models.JSONField(default=list, blank=True)
+    highlights = models.JSONField(
+        default=list, blank=True,
+        help_text='Points forts propres à ce logement (sinon ceux du type).',
+    )
     photos = models.JSONField(default=list, blank=True)
     commissioned_at = models.DateField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
@@ -232,10 +253,36 @@ class Room(models.Model):
 
     class Meta:
         unique_together = ('hotel', 'number')
+        constraints = [
+            models.UniqueConstraint(
+                fields=['hotel', 'slug'],
+                condition=~models.Q(slug=''),
+                name='uniq_hotel_room_slug',
+            ),
+        ]
         ordering = ['number']
+
+    def save(self, *args, **kwargs):
+        if not (self.slug or '').strip():
+            from django.utils.text import slugify
+
+            base = slugify(self.name or '') or slugify(f'chambre-{self.number}') or 'chambre'
+            candidate = base[:140]
+            suffix = 2
+            while Room.objects.filter(
+                hotel_id=self.hotel_id, slug=candidate,
+            ).exclude(pk=self.pk).exists():
+                candidate = f'{base[:130]}-{suffix}'
+                suffix += 1
+            self.slug = candidate
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'{self.number} ({self.hotel.name})'
+
+    @property
+    def display_name(self):
+        return (self.name or '').strip() or f'Chambre {self.number}'
 
     @property
     def is_bookable(self):
@@ -337,6 +384,9 @@ class Reservation(models.Model):
     internal_notes = models.TextField(blank=True, default='')
     amount_per_night = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
+    # Extras réservés (« Compléter votre séjour ») :
+    # [{service_id, name, unit, unit_price, currency, quantity, total}]
+    extras = models.JSONField(default=list, blank=True)
     currency = models.CharField(max_length=10, default='BIF')
     PAYMENT_STATUS = (
         ('UNPAID', 'Non payé'),

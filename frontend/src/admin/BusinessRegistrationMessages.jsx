@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, Save } from 'lucide-react';
 import api from '../shared/api';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 
 const FIELDS = [
   {
@@ -84,8 +85,7 @@ export default function BusinessRegistrationMessages() {
           </p>
         </div>
       </div>
-      {error && <p className="text-sm text-alert">{error}</p>}
-      {success && <p className="text-sm text-primary">{success}</p>}
+      <FormFeedback pending={saving} error={error} success={success} />
       <p className="text-xs text-ink-muted">
         Variables : {(settings?.placeholders || []).join(' ')}
       </p>
@@ -113,14 +113,13 @@ export default function BusinessRegistrationMessages() {
           />
         </div>
       ))}
-      <button
-        type="submit"
-        disabled={saving}
+      <FormSubmitButton
+        busy={saving}
+        busyLabel="Enregistrement…"
         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-ink text-sm font-bold disabled:opacity-60"
       >
-        <Save className="w-4 h-4" />
-        {saving ? 'Enregistrement…' : 'Enregistrer les messages'}
-      </button>
+        <><Save className="w-4 h-4" /> Enregistrer les messages</>
+      </FormSubmitButton>
     </form>
   );
 }

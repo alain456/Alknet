@@ -40,6 +40,12 @@ def reservation_is_payment_settled(reservation) -> bool:
 
 
 def initiate_reservation_payment(reservation, payer_phone: str) -> dict:
+    if getattr(reservation, 'status', '') == 'EXPIRED':
+        return {
+            'ok': False,
+            'message': 'Cette réservation a expiré (délai de paiement dépassé). Merci d’en créer une nouvelle.',
+            'reservation': reservation,
+        }
     if reservation_is_payment_settled(reservation):
         return {
             'ok': True,
@@ -117,6 +123,12 @@ def confirm_reservation_payment_stub(reservation) -> dict:
     if not burundipay.is_stub_mode():
         return sync_reservation_payment_status(reservation)
 
+    if getattr(reservation, 'status', '') == 'EXPIRED':
+        return {
+            'ok': False,
+            'message': 'Cette réservation a expiré (délai de paiement dépassé). Merci d’en créer une nouvelle.',
+            'reservation': reservation,
+        }
     if reservation.payment_status == 'PAID':
         return {'ok': True, 'message': 'Déjà payé.', 'reservation': reservation}
     if reservation.payment_status == 'WAIVED':
@@ -149,6 +161,12 @@ def sync_reservation_payment_status(reservation) -> dict:
     """Live : interroge BurundiPay et marque PAID / FAILED si le statut a changé."""
     from businesses import burundipay
 
+    if getattr(reservation, 'status', '') == 'EXPIRED':
+        return {
+            'ok': False,
+            'message': 'Cette réservation a expiré (délai de paiement dépassé). Merci d’en créer une nouvelle.',
+            'reservation': reservation,
+        }
     if reservation.payment_status == 'PAID':
         return {'ok': True, 'message': 'Déjà payé.', 'reservation': reservation}
     if reservation.payment_status == 'WAIVED':

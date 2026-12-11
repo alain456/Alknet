@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import providerService, { REQUEST_STATUS_LABELS } from './providerService';
 import RequestThread from './RequestThread';
 import { formatRequestWhen } from './requestUtils';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 
 const fieldClass = 'w-full border border-border rounded-lg px-3 py-2 bg-white';
 
@@ -20,6 +21,7 @@ export default function ServiceRequestFollow({ authMode = false }) {
   const [error, setError] = useState('');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
+  const [success, setSuccess] = useState('');
   const [details, setDetails] = useState(emptyDetails);
 
   const load = () => {
@@ -47,12 +49,14 @@ export default function ServiceRequestFollow({ authMode = false }) {
     if (!body.trim()) return;
     setBusy(true);
     setError('');
+    setSuccess('');
     try {
       const data = authMode
         ? await providerService.replyMyRequest(id, body.trim())
         : await providerService.replyPublicRequest(token, body.trim());
       setDossier(data);
       setBody('');
+      setSuccess('Message envoyé.');
     } catch (err) {
       setError(err.message || 'Envoi impossible');
     } finally {
@@ -64,6 +68,7 @@ export default function ServiceRequestFollow({ authMode = false }) {
     event.preventDefault();
     setBusy(true);
     setError('');
+    setSuccess('');
     try {
       const data = authMode
         ? await providerService.updateMyRequestDetails(id, details)
@@ -76,6 +81,7 @@ export default function ServiceRequestFollow({ authMode = false }) {
         client_address: data.client_address || '',
         message: data.message || '',
       });
+      setSuccess('Demande mise à jour et renvoyée.');
     } catch (err) {
       setError(err.message || 'Mise à jour impossible');
     } finally {
@@ -100,7 +106,7 @@ export default function ServiceRequestFollow({ authMode = false }) {
             <Link to="/dashboard/demandes" className="text-primary font-semibold">← Mes demandes</Link>
           </p>
         )}
-        {error && <p className="text-sm text-error">{error}</p>}
+        <FormFeedback pending={busy} error={error} success={success} />
         {dossier && (
           <section className="bg-white rounded-2xl p-5 space-y-4">
             <div className="flex flex-wrap justify-between gap-2">
@@ -170,9 +176,9 @@ export default function ServiceRequestFollow({ authMode = false }) {
                     className={fieldClass}
                   />
                 </label>
-                <button type="submit" disabled={busy} className="px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-40">
-                  {busy ? 'Envoi…' : 'Mettre à jour et renvoyer'}
-                </button>
+                <FormSubmitButton busy={busy} busyLabel="Envoi…" className="px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-40">
+                  Mettre à jour et renvoyer
+                </FormSubmitButton>
               </form>
             ) : (
               <form onSubmit={send} className="space-y-2">
@@ -186,9 +192,9 @@ export default function ServiceRequestFollow({ authMode = false }) {
                     className="w-full border border-border rounded-lg px-3 py-2 bg-white"
                   />
                 </label>
-                <button type="submit" disabled={busy} className="px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-40">
-                  {busy ? 'Envoi…' : 'Envoyer'}
-                </button>
+                <FormSubmitButton busy={busy} busyLabel="Envoi…" className="px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-40">
+                  Envoyer
+                </FormSubmitButton>
               </form>
             )}
           </section>

@@ -9,11 +9,14 @@ const emptyForm = {
   name: '',
   description: '',
   category: '',
+  category_description: '',
   capacity_adults: 2,
   capacity_children: 0,
+  bedrooms_count: 1,
   bed_configuration: '',
   surface_m2: '',
   amenities_text: '',
+  highlights_text: '',
   photos: [],
   is_active: true,
 };
@@ -36,11 +39,14 @@ function formFromItem(item) {
     name: item.name || '',
     description: item.description || '',
     category: item.category || '',
+    category_description: item.category_description || '',
     capacity_adults: item.capacity_adults ?? 2,
     capacity_children: item.capacity_children ?? 0,
+    bedrooms_count: item.bedrooms_count ?? 1,
     bed_configuration: item.bed_configuration || '',
     surface_m2: item.surface_m2 ?? '',
     amenities_text: amenitiesToText(item.amenities),
+    highlights_text: amenitiesToText(item.highlights),
     photos: Array.isArray(item.photos) ? item.photos.filter(Boolean) : [],
     is_active: item.is_active !== false,
   };
@@ -51,11 +57,14 @@ function payloadFromForm(form) {
     name: form.name.trim(),
     description: form.description.trim(),
     category: (form.category || '').trim(),
+    category_description: (form.category_description || '').trim(),
     capacity_adults: Number(form.capacity_adults) || 1,
     capacity_children: Number(form.capacity_children) || 0,
+    bedrooms_count: Number(form.bedrooms_count) || 1,
     bed_configuration: form.bed_configuration.trim(),
     surface_m2: form.surface_m2 === '' ? null : Number(form.surface_m2),
     amenities: textToAmenities(form.amenities_text),
+    highlights: textToAmenities(form.highlights_text),
     photos: Array.isArray(form.photos) ? form.photos.filter(Boolean) : [],
     // Prix gérés uniquement dans « Tarifs »
     is_active: Boolean(form.is_active),
@@ -225,14 +234,14 @@ export default function ManageRoomTypes() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-ink-muted mb-1">Catégorie / style</label>
+              <label className="block text-xs font-bold text-ink-muted mb-1">Section publique (catégorie)</label>
               <input
-                placeholder="ex. confort, luxe, suite"
+                placeholder="ex. Villas, Bungalows, Tentes safari, Confort…"
                 className={fieldClass}
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
               />
-              <p className="text-[11px] text-ink-muted mt-1">Affiché sous les détails côté client (carousel).</p>
+              <p className="text-[11px] text-ink-muted mt-1">Regroupe les logements nommés en sections sur la page hôtel, avec prix « à partir de ».</p>
             </div>
             <div>
               <label className="block text-xs font-bold text-ink-muted mb-1">Description</label>
@@ -319,6 +328,17 @@ export default function ManageRoomTypes() {
               </div>
             </div>
             <div>
+              <label className="block text-xs font-bold text-ink-muted mb-1">Nombre de chambres du logement</label>
+              <input
+                type="number"
+                min="1"
+                className={fieldClass}
+                value={form.bedrooms_count}
+                onChange={(e) => setForm({ ...form, bedrooms_count: e.target.value })}
+                placeholder="ex. 2 (villa 2 chambres)"
+              />
+            </div>
+            <div>
               <label className="block text-xs font-bold text-ink-muted mb-1">Configuration lits</label>
               <input
                 placeholder="ex. 2 lits"
@@ -346,6 +366,25 @@ export default function ManageRoomTypes() {
                 className={fieldClass}
                 value={form.amenities_text}
                 onChange={(e) => setForm({ ...form, amenities_text: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-ink-muted mb-1">Points forts (par défaut des logements)</label>
+              <input
+                placeholder="Piscine privée, Vue lac, Terrasse… (séparés par des virgules)"
+                className={fieldClass}
+                value={form.highlights_text}
+                onChange={(e) => setForm({ ...form, highlights_text: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-ink-muted mb-1">Description de la section publique</label>
+              <textarea
+                rows={2}
+                className={fieldClass}
+                placeholder="Texte d’introduction de la catégorie sur la page hôtel (ex. « Nos villas »)…"
+                value={form.category_description}
+                onChange={(e) => setForm({ ...form, category_description: e.target.value })}
               />
             </div>
             <p className="text-[11px] text-ink-muted font-medium rounded-xl border border-accent/30 bg-primary/5 px-3 py-2">

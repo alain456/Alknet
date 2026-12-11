@@ -8,6 +8,7 @@ import { useParams, Link } from 'react-router-dom';
 import api from '../shared/api';
 import hospitalService from './hospitalService';
 import BurundiPayPayerField from '../shared/components/BurundiPayPayerField';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 import { isValidBurundiPayPhone, normalizeBurundiPayPhone } from '../shared/components/burundiPayPhone';
 import { useAuth } from '../context/AuthContext';
 import { websiteHref } from '../shared/websiteUrl';
@@ -35,6 +36,7 @@ export default function HospitalProfile() {
     patient_email: user?.email || ''
   });
   const [submittingBooking, setSubmittingBooking] = useState(false);
+  const [bookingError, setBookingError] = useState('');
   const [doctorSlots, setDoctorSlots] = useState([]);
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [confirmedAppointment, setConfirmedAppointment] = useState(null);
@@ -209,10 +211,11 @@ export default function HospitalProfile() {
       ?? 0
     );
     if (fee > 0 && !isValidBurundiPayPhone(payerBurundiPay)) {
-      alert('Numéro BurundiPay invalide : 8 chiffres requis (ex. 79xxxxxx).');
+      setBookingError('Numéro BurundiPay invalide : 8 chiffres requis (ex. 79xxxxxx).');
       return;
     }
     setSubmittingBooking(true);
+    setBookingError('');
     setPayMsg('');
     try {
       const data = await hospitalService.createAppointment({
@@ -228,7 +231,7 @@ export default function HospitalProfile() {
       const amount = Number(data?.consultation_fee_amount ?? fee);
       if (amount > 0 && data?.payment_status !== 'PAID') {
         if (!isValidBurundiPayPhone(payerBurundiPay)) {
-          alert('Numéro BurundiPay invalide : 8 chiffres requis (ex. 79xxxxxx).');
+          setBookingError('Numéro BurundiPay invalide : 8 chiffres requis (ex. 79xxxxxx).');
           setConfirmedAppointment(data);
           setBookingStep(2);
           return;
@@ -248,7 +251,7 @@ export default function HospitalProfile() {
       setConfirmedAppointment(finalAppt);
       setBookingStep(2);
     } catch (err) {
-      alert(`Erreur : ${err.message || 'Veuillez vérifier vos informations'}`);
+      setBookingError(err.message || 'Veuillez vérifier vos informations.');
     } finally {
       setSubmittingBooking(false);
     }
@@ -525,6 +528,7 @@ export default function HospitalProfile() {
 
             {bookingStep === 1 ? (
               <form onSubmit={handleConfirmBooking} className="p-6 space-y-4">
+                <FormFeedback pending={submittingBooking} error={bookingError} />
                 <div className="p-3 bg-primary/5 rounded-xl border-2 border-accent flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full bg-primary text-surface flex items-center justify-center font-bold text-sm shrink-0">
                     {selectedService ? <HeartPulse className="w-5 h-5" /> : 'Dr'}
@@ -692,17 +696,14 @@ export default function HospitalProfile() {
                   <button type="button" onClick={closeBooking} className="px-4 py-2 text-ink text-sm font-semibold cursor-pointer">
                     Annuler
                   </button>
-                  <button
-                    type="submit"
-                    disabled={submittingBooking || doctorSlots.length === 0}
+                  <FormSubmitButton
+                    busy={submittingBooking}
+                    busyLabel="Traitement…"
+                    disabled={doctorSlots.length === 0}
                     className="px-5 py-2.5 bg-primary hover:opacity-95 text-surface font-semibold text-sm rounded-xl border-2 border-accent transition cursor-pointer disabled:opacity-50"
                   >
-                    {submittingBooking
-                      ? 'Traitement...'
-                      : consultationFee > 0
-                        ? 'Réserver et payer'
-                        : 'Confirmer le rendez-vous'}
-                  </button>
+                    {consultationFee > 0 ? 'Réserver et payer' : 'Confirmer le rendez-vous'}
+                  </FormSubmitButton>
                 </div>
               </form>
             ) : (

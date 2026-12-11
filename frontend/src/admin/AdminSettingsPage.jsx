@@ -4,6 +4,7 @@ import {
   Shield, Database, HardDrive, CheckCircle2, XCircle, RefreshCw,
 } from 'lucide-react';
 import api from '../shared/api';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 
 const inputClass =
   'w-full px-3 py-2.5 rounded-lg border border-gray-200 bg-white text-sm text-ink outline-none focus:ring-2 focus:ring-primary';
@@ -168,8 +169,7 @@ export default function AdminSettingsPage() {
         </p>
       </div>
 
-      {message && <div className="p-3 rounded-xl bg-emerald-50 text-emerald-700 text-sm">{message}</div>}
-      {error && <div className="p-3 rounded-xl bg-red-50 text-error text-sm">{error}</div>}
+      <FormFeedback pending={isSaving} error={error} success={message} />
 
       {/* Gouvernance SaaS */}
       {governance && (
@@ -460,14 +460,13 @@ export default function AdminSettingsPage() {
           </div>
 
           <div className="pt-4 flex justify-end border-t border-border">
-            <button
-              type="submit"
-              disabled={isSaving}
+            <FormSubmitButton
+              busy={isSaving}
+              busyLabel={<div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
               className="inline-flex items-center gap-2 bg-primary hover:bg-secondary text-white px-6 py-2.5 rounded-xl font-semibold shadow-sm transition disabled:opacity-70"
             >
-              {isSaving ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Save className="w-5 h-5" />}
-              Enregistrer
-            </button>
+              <><Save className="w-5 h-5" /> Enregistrer</>
+            </FormSubmitButton>
           </div>
         </form>
       </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Upload, X } from 'lucide-react';
 import BurundiPayPayerField from '../shared/components/BurundiPayPayerField';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 import retailService from './retailService';
 
 const money = (n) => `${Number(n || 0).toLocaleString('fr-BI')} BIF`;
@@ -15,6 +16,8 @@ export default function RetailCart() {
   });
   const [prescriptionFile, setPrescriptionFile] = useState(null);
   const [error, setError] = useState('');
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [checkoutSuccess, setCheckoutSuccess] = useState('');
   const load = () => retailService.getCart().then((r) => setCarts(Array.isArray(r) ? r : [r])).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
   const change = async (item, quantity) => {
@@ -33,6 +36,9 @@ export default function RetailCart() {
     if (!patient.payer_phone.trim()) {
       return setError('Indiquez votre numéro BurundiPay pour le paiement.');
     }
+    setCheckoutBusy(true);
+    setError('');
+    setCheckoutSuccess('');
     try {
       await retailService.checkout({
         pharmacy_id: cart.retail_business,
@@ -42,9 +48,12 @@ export default function RetailCart() {
       });
       setPatient((p) => ({ ...p, payer_phone: '' }));
       setPrescriptionFile(null);
+      setCheckoutSuccess('Commande envoyée.');
       load();
     } catch (e) {
-      setError(e.message);
+      setError(e.message || 'Impossible d’envoyer la commande.');
+    } finally {
+      setCheckoutBusy(false);
     }
   };
   return (
@@ -53,7 +62,7 @@ export default function RetailCart() {
         <h1 className="text-2xl font-bold">Mon panier</h1>
         <p className="text-sm text-gray-500">Un panier par pharmacie de détail.</p>
       </div>
-      {error && <div className="bg-red-50 text-red-700 rounded-xl p-3">{error}</div>}
+      <FormFeedback pending={checkoutBusy} error={error} success={checkoutSuccess} />
       {carts.map((cart) => {
         const needsPrescription = cart.items.some((i) => i.product_detail?.prescription_required);
         return (
@@ -120,14 +129,16 @@ export default function RetailCart() {
               <span>Total</span>
               <span>{money(cart.total_amount)}</span>
             </div>
-            <button
+            <FormSubmitButton
               type="button"
+              busy={checkoutBusy}
+              busyLabel="Envoi…"
               disabled={!cart.items.length || cart.has_errors}
               onClick={() => checkout(cart)}
               className="bg-teal-700 text-white px-4 py-2 rounded-lg disabled:opacity-40"
             >
               Envoyer la commande
-            </button>
+            </FormSubmitButton>
           </article>
         );
       })}

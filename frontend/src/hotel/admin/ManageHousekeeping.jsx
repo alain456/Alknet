@@ -56,7 +56,7 @@ export default function ManageHousekeeping() {
 
   return (
     <HotelPage
-      title={isLead ? 'Housekeeping — Gouvernante' : 'Housekeeping'}
+      title="Housekeeping"
       subtitle={
         isLead
           ? 'Assigner, inspecter, déclarer prêtes'

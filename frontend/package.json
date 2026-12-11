@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "e2e:booking": "node e2e/booking.e2e.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.104.0",
@@ -24,6 +25,7 @@
     "@vitejs/plugin-react": "^6.0.3",
     "autoprefixer": "^10.5.4",
     "oxlint": "^1.71.0",
+    "playwright-core": "^1.66.0",
     "postcss": "^8.5.22",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.8.2",

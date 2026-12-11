@@ -76,8 +76,8 @@ export default function ManageStays() {
         : (mail ? ` Email non envoyé : ${mail.error || 'pas d’adresse client'}.` : '');
       const hk = inv?.housekeeping_notification;
       const hkNote = hk?.ok || hk?.sent || hk?.in_app
-        ? ` Gouvernante notifiée (CLEANING_REQUIRED Ch. ${hk.room_number || selected.room_number || '?'}).`
-        : (hk ? ` Gouvernante non notifiée : ${hk.error || 'aucun lead'}.` : '');
+        ? ` Équipe ménage notifiée (CLEANING_REQUIRED Ch. ${hk.room_number || selected.room_number || '?'}).`
+        : (hk ? ` Équipe ménage non notifiée : ${hk.error || 'aucun responsable ménage'}.` : '');
       setMsg(`Check-out OK — facture ${inv.number}.${note}${hkNote}`);
       setSelected(null);
       load();

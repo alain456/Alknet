@@ -144,5 +144,3 @@ Isoko_Hub/
 ├── frontend/          # React SPA
 └── config/            # Settings Django
 ```
-
-https://sunstonebeach.com/fr

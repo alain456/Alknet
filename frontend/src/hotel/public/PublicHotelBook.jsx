@@ -7,6 +7,7 @@ import {
 import hotelService, { listOf } from '../hotelService';
 import ReservationBookingForm, { emptyReservationForm } from '../ReservationBookingForm';
 import RoomTypesCarousel from './RoomTypesCarousel';
+import ImageCarousel from './ImageCarousel';
 import { amenityIcon } from './hotelAmenityIcon';
 import OrderPaymentSuccess from '../../shared/components/OrderPaymentSuccess';
 import { useAuth } from '../../context/AuthContext';
@@ -175,6 +176,10 @@ export default function PublicHotelBook() {
       setErr('Veuillez accepter les conditions de séjour et d\'annulation.');
       return;
     }
+    if (!String(payload.email || '').trim()) {
+      setErr('Indiquez votre email pour recevoir la confirmation de réservation.');
+      return;
+    }
     if (payload.estimated_total > 0 && !String(payload.payer_phone || '').trim()) {
       setErr('Indiquez votre numéro BurundiPay pour payer la réservation.');
       return;
@@ -201,6 +206,9 @@ export default function PublicHotelBook() {
       };
       if (payload.rate_plan && !String(payload.rate_plan).startsWith('base:')) {
         body.rate_plan = payload.rate_plan;
+      }
+      if (Array.isArray(payload.extras) && payload.extras.length) {
+        body.extras = payload.extras;
       }
       const res = await hotelService.publicBook(id, body, { auth: !!isAuthenticated });
       setOk(res);
@@ -383,20 +391,12 @@ export default function PublicHotelBook() {
 
         {gallery.length > 0 && (
           <Section title="Galerie" icon={Sparkles} id="galerie">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {gallery.slice(0, 6).map((src, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => window.open(src, '_blank', 'noopener,noreferrer')}
-                  className={`relative overflow-hidden rounded-xl border-2 border-accent/30 ${
-                    i === 0 ? 'col-span-2 row-span-2 min-h-[180px] sm:min-h-[240px]' : 'aspect-[4/3]'
-                  }`}
-                >
-                  <img src={src} alt="" className="absolute inset-0 w-full h-full object-cover hover:scale-105 transition duration-500" />
-                </button>
-              ))}
-            </div>
+            <ImageCarousel
+              images={gallery}
+              alt={hotel.trade_name || hotel.name || 'Hôtel'}
+              aspectClass="aspect-[16/9]"
+              onImageClick={(src) => window.open(src, '_blank', 'noopener,noreferrer')}
+            />
           </Section>
         )}
 
@@ -507,15 +507,42 @@ export default function PublicHotelBook() {
         ) : null}
 
         <div id="chambres" className="scroll-mt-36" />
-        <Section title="Chambres" icon={BedDouble}>
-          <RoomTypesCarousel
-            rooms={rooms}
-            currency={hotel.currency || 'BIF'}
-            minRateForType={minRateForType}
-            onBook={openBook}
-            hotelId={id}
-          />
-        </Section>
+        {listOf(hotel.room_sections).length > 0 ? (
+          listOf(hotel.room_sections).map((section) => (
+            <section key={section.category} className="space-y-4">
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent">Nos hébergements</p>
+                <h2 className="text-2xl font-extrabold text-ink">{section.category}</h2>
+                <p className="text-sm text-ink-muted font-medium">
+                  {section.rooms_count} logement(s)
+                  {Number(section.from_price) > 0 && (
+                    <> · à partir de <strong className="text-primary">{Number(section.from_price).toLocaleString('fr-FR')} {section.currency || hotel.currency || 'BIF'}</strong> / nuit</>
+                  )}
+                </p>
+                {section.description && (
+                  <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">{section.description}</p>
+                )}
+              </div>
+              <RoomTypesCarousel
+                rooms={listOf(section.rooms)}
+                currency={hotel.currency || 'BIF'}
+                minRateForType={minRateForType}
+                onBook={openBook}
+                hotelId={id}
+              />
+            </section>
+          ))
+        ) : (
+          <Section title="Chambres" icon={BedDouble}>
+            <RoomTypesCarousel
+              rooms={rooms}
+              currency={hotel.currency || 'BIF'}
+              minRateForType={minRateForType}
+              onBook={openBook}
+              hotelId={id}
+            />
+          </Section>
+        )}
 
         {services.length > 0 && (
           <Section title="Services à la carte" icon={ConciergeBell}>
@@ -598,6 +625,7 @@ export default function PublicHotelBook() {
                 setForm={setForm}
                 roomTypes={roomTypes}
                 rates={rates}
+                services={services}
                 availableRooms={avail?.rooms || []}
                 currency={hotel.currency || 'BIF'}
                 fieldClass={fieldClass}

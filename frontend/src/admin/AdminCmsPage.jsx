@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api, { invalidateApiCache } from '../shared/api';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 import { clearSiteContentCache } from '../shared/useSiteContent';
 import { userHasPlatformPerm } from '../auth/platformPermissions';
 import { notifyContactUnread } from './contactInbox';
@@ -504,8 +505,7 @@ export default function AdminCmsPage() {
         </button>
       </div>
 
-      {message && <div className="p-3 rounded-xl bg-emerald-50 text-emerald-700 text-sm">{message}</div>}
-      {error && <div className="p-3 rounded-xl bg-red-50 text-red-700 text-sm">{error}</div>}
+      <FormFeedback pending={saving} error={error} success={message} />
 
       <div className="flex flex-wrap gap-2 border-b border-gray-200 dark:border-gray-800 pb-2">
         {TABS.map((t) => {
@@ -930,9 +930,9 @@ export default function AdminCmsPage() {
             </div>
           </div>
 
-          <button type="submit" disabled={saving} className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-white rounded-xl font-semibold disabled:opacity-60">
-            <Save className="w-4 h-4" /> {saving ? 'Enregistrement...' : 'Enregistrer l’accueil'}
-          </button>
+          <FormSubmitButton busy={saving} busyLabel="Enregistrement…" className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-white rounded-xl font-semibold disabled:opacity-60">
+            <><Save className="w-4 h-4" /> Enregistrer l’accueil</>
+          </FormSubmitButton>
         </form>
       )}
 
@@ -976,9 +976,9 @@ export default function AdminCmsPage() {
               Ouvrir dans un nouvel onglet
             </label>
             <div className="flex gap-2">
-              <button type="submit" className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl font-semibold">
-                <Plus className="w-4 h-4" /> {editingFooterId ? 'Mettre à jour' : 'Ajouter'}
-              </button>
+              <FormSubmitButton busy={saving} busyLabel="Enregistrement…" className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-60">
+                <><Plus className="w-4 h-4" /> {editingFooterId ? 'Mettre à jour' : 'Ajouter'}</>
+              </FormSubmitButton>
               {editingFooterId && (
                 <button type="button" onClick={() => { setEditingFooterId(null); setFooterForm(emptyFooter); }} className="px-4 py-2 border rounded-xl text-sm">
                   Annuler
@@ -1069,9 +1069,9 @@ export default function AdminCmsPage() {
               </label>
             </div>
             <div className="flex gap-2">
-              <button type="submit" className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl font-semibold">
-                <Plus className="w-4 h-4" /> {editingPartnerId ? 'Mettre à jour' : 'Ajouter'}
-              </button>
+              <FormSubmitButton busy={saving} busyLabel="Enregistrement…" className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-60">
+                <><Plus className="w-4 h-4" /> {editingPartnerId ? 'Mettre à jour' : 'Ajouter'}</>
+              </FormSubmitButton>
               {editingPartnerId && (
                 <button type="button" onClick={() => { setEditingPartnerId(null); setPartnerForm(emptyPartner); }} className="px-4 py-2 border rounded-xl text-sm">Annuler</button>
               )}
@@ -1126,9 +1126,9 @@ export default function AdminCmsPage() {
               Publiée
             </label>
             <div className="flex gap-2">
-              <button type="submit" className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl font-semibold">
-                <Save className="w-4 h-4" /> {editingPageSlug ? 'Mettre à jour' : 'Créer'}
-              </button>
+              <FormSubmitButton busy={saving} busyLabel="Enregistrement…" className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-60">
+                <><Save className="w-4 h-4" /> {editingPageSlug ? 'Mettre à jour' : 'Créer'}</>
+              </FormSubmitButton>
               {editingPageSlug && (
                 <button type="button" onClick={() => { setEditingPageSlug(null); setPageForm(emptyPage); }} className="px-4 py-2 border rounded-xl text-sm">Annuler</button>
               )}

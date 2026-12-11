@@ -3,6 +3,7 @@ import { Hotel, RefreshCw, Star, Ban, CheckCircle2, Play, X } from 'lucide-react
 import hotelService from '../hotel/hotelService';
 import { useAuth } from '../context/AuthContext';
 import { userHasPlatformPerm } from '../auth/platformPermissions';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 
 export default function AdminHotelsPage() {
   const { user } = useAuth();
@@ -272,6 +273,7 @@ export default function AdminHotelsPage() {
             </div>
 
             <form onSubmit={submitClassify} className="space-y-4">
+              <FormFeedback pending={busyId === classifyHotel.id} error={error} />
               <fieldset>
                 <legend className="text-xs font-bold uppercase text-gray-500 mb-2">Étoiles vérifiées</legend>
                 <div className="flex flex-wrap gap-2">
@@ -324,13 +326,13 @@ export default function AdminHotelsPage() {
                 >
                   Annuler
                 </button>
-                <button
-                  type="submit"
-                  disabled={busyId === classifyHotel.id}
+                <FormSubmitButton
+                  busy={busyId === classifyHotel.id}
+                  busyLabel="Enregistrement…"
                   className="px-4 py-2 rounded-xl bg-primary text-white text-sm font-bold disabled:opacity-50"
                 >
-                  {busyId === classifyHotel.id ? 'Enregistrement…' : 'Enregistrer'}
-                </button>
+                  Enregistrer
+                </FormSubmitButton>
               </div>
             </form>
           </div>

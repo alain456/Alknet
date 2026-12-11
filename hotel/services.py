@@ -124,11 +124,16 @@ def available_rooms(hotel, room_type_id, check_in, check_out, exclude_reservatio
         room_type__is_active=True,
         is_active=True,
     ).select_related('room_type').exclude(
-        operational_status__in=('MAINTENANCE', 'BLOCKED', 'OUT_OF_SERVICE', 'OCCUPIED', 'CLEANING'),
+        operational_status__in=('MAINTENANCE', 'BLOCKED', 'OUT_OF_SERVICE'),
     )
     free = []
     today = date.today()
     for room in rooms:
+        # Arrivée aujourd'hui : chambre occupée / en ménage non proposable.
+        # Pour une arrivée future, elle sera libérée et nettoyée d'ici là :
+        # seuls les conflits de réservation sur la période comptent.
+        if check_in <= today and room.operational_status in ('OCCUPIED', 'CLEANING'):
+            continue
         # Arrivée immédiate : chambre doit être prête (après ménage + validation)
         if check_in <= today and room.housekeeping_status not in ('READY', 'CLEAN'):
             continue

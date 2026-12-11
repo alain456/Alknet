@@ -11,6 +11,7 @@ import LocationSelector from './LocationSelector';
 import PasswordInput from './PasswordInput';
 import { readImageAsDataUrl } from '../imageUpload';
 import AvatarPicker from './AvatarPicker';
+import { FormFeedback, FormSubmitButton } from './FormState';
 
 const fieldClass =
   'w-full px-4 py-3 bg-surface border-2 border-accent rounded-xl focus:border-alert text-ink text-base font-medium outline-none';
@@ -292,11 +293,7 @@ export default function BusinessRegistrationForm({
 
   return (
     <form onSubmit={onSubmit} className="bg-surface rounded-2xl border-2 border-accent overflow-hidden text-ink">
-      {error && (
-        <div className="bg-alert/10 p-4 border-b-2 border-alert text-ink font-semibold text-sm sm:text-base">
-          {error}
-        </div>
-      )}
+      <FormFeedback pending={submitting} error={error} className="mx-4 mt-4 sm:mx-8" />
 
       <div className="p-6 sm:p-8 border-b-2 border-alert/20">
         <h3 className="text-lg sm:text-xl font-extrabold text-ink mb-4 flex items-center gap-2">
@@ -662,13 +659,13 @@ export default function BusinessRegistrationForm({
         >
           {cancelLabel}
         </button>
-        <button
-          type="submit"
-          disabled={submitting}
+        <FormSubmitButton
+          busy={submitting}
+          busyLabel="Enregistrement…"
           className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-primary hover:opacity-95 text-surface font-bold text-base rounded-xl border-2 border-accent transition disabled:opacity-50"
         >
-          {submitting ? 'Enregistrement...' : submitLabel} <ArrowRight className="w-5 h-5" />
-        </button>
+          {submitLabel} <ArrowRight className="w-5 h-5" />
+        </FormSubmitButton>
       </div>
     </form>
   );

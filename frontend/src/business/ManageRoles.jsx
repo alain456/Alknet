@@ -518,7 +518,7 @@ export default function ManageRoles() {
             <Edit2 className="w-4 h-4" />
           </button>
           )}
-          {canDeleteRole && !isOwnerRoleRow(row) && (
+          {canDeleteRole && !isHotel && !isOwnerRoleRow(row) && (
             <button type="button" onClick={() => handleDelete(row.id)} className="icon-btn icon-btn--danger" title="Supprimer">
               <Trash2 className="w-4 h-4" />
             </button>
@@ -565,7 +565,7 @@ export default function ManageRoles() {
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1 text-sm">
             {isHotel
-              ? 'Droits CRUD (créer / voir / modifier / supprimer) par module — attribuables à n’importe quel rôle.'
+              ? 'Deux rôles uniquement : Manager (administration complète) et Réceptionniste (opérations de réception).'
               : isHospital
                 ? 'Droits CRUD par module : rendez-vous, dossiers, laboratoire, comptabilité, personnel.'
                 : isEducation
@@ -611,7 +611,7 @@ export default function ManageRoles() {
               {seeding ? 'Création...' : 'Créer rôle Réceptionniste'}
             </button>
           )}
-          {canCreateRole && (
+          {canCreateRole && !isHotel && (
           <button
             type="button"
             onClick={() => handleOpenModal()}

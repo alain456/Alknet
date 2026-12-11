@@ -20,12 +20,12 @@ function emailNote(mail) {
 }
 
 function hkNote(hk) {
-  if (!hk) return ' Gouvernante : notification ménage en attente.';
+  if (!hk) return ' Équipe ménage : notification en attente.';
   if (hk.ok || hk.sent || hk.in_app > 0) {
     const n = hk.recipients_count || (hk.emails || []).length || hk.in_app || 0;
-    return ` Gouvernante notifiée (CLEANING_REQUIRED Ch. ${hk.room_number || '?'}${n ? `, ${n} destinataire(s)` : ''}).`;
+    return ` Équipe ménage notifiée (CLEANING_REQUIRED Ch. ${hk.room_number || '?'}${n ? `, ${n} destinataire(s)` : ''}).`;
   }
-  return ` Gouvernante non notifiée : ${hk.error || 'aucun lead ménage'}.`;
+  return ` Équipe ménage non notifiée : ${hk.error || 'aucun responsable ménage'}.`;
 }
 
 export default function FrontDeskArrivals() {
@@ -211,7 +211,7 @@ export function FrontDeskDepartures() {
       <p className="text-xs text-ink-muted font-medium mb-2">
         Check-out normal : le solde du folio doit être à 0 (régler à la Caisse d&apos;abord).
         « Malgré solde » = départ autorisé par un manager même s&apos;il reste un impayé.
-        Email client (Paramètres) + notification Gouvernante (CLEANING_REQUIRED) + tâche Housekeeping.
+        Email client (Paramètres) + notification équipe ménage (CLEANING_REQUIRED) + tâche Housekeeping.
         {' '}
         <Link to="/hotel/housekeeping" className="text-accent font-bold hover:underline">Voir le ménage</Link>
         {' · '}

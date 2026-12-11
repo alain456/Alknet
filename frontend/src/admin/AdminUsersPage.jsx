@@ -4,6 +4,7 @@ import {
   Search, Filter, Download, UserCheck, UserX, Mail, Shield, Plus, Edit2, Trash2, Power, 
   Building2, Users, Briefcase, Key, RefreshCw, AlertCircle, LayoutGrid, List, Lock, Camera
 } from 'lucide-react';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 
 function readImageAsDataUrl(file, { maxSide = 480, quality = 0.75 } = {}) {
   return new Promise((resolve, reject) => {
@@ -928,11 +929,7 @@ export default function AdminUsersPage() {
             </div>
 
             <form onSubmit={handleFormSubmit} className="p-6 space-y-5 overflow-y-auto flex-1">
-              {submitError && (
-                <div className="p-3 bg-alert/10 text-ink rounded-xl text-sm border-2 border-alert font-medium">
-                  {submitError}
-                </div>
-              )}
+              <FormFeedback pending={isSubmitting} error={submitError} />
 
               <div className="flex flex-col sm:flex-row gap-4 items-start p-4 rounded-xl border-2 border-accent bg-primary/5">
                 <div className="w-20 h-20 rounded-2xl border-2 border-accent overflow-hidden bg-surface flex items-center justify-center shrink-0">
@@ -1126,13 +1123,13 @@ export default function AdminUsersPage() {
                 >
                   Annuler
                 </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
+                <FormSubmitButton
+                  busy={isSubmitting}
+                  busyLabel="Enregistrement…"
                   className="px-5 py-2.5 text-sm font-bold bg-primary text-surface rounded-xl border-2 border-accent transition disabled:opacity-50"
                 >
-                  {isSubmitting ? 'Enregistrement…' : (editingUser ? 'Sauvegarder' : 'Créer le compte')}
-                </button>
+                  {editingUser ? 'Sauvegarder' : 'Créer le compte'}
+                </FormSubmitButton>
               </div>
             </form>
           </div>
@@ -1156,17 +1153,7 @@ export default function AdminUsersPage() {
                 <strong className="text-gray-900 dark:text-white text-sm">{targetPasswordUser.email}</strong>
               </div>
 
-              {submitError && (
-                <div className="p-3 bg-red-50 text-red-600 rounded-xl text-xs border border-red-100 font-medium">
-                  {submitError}
-                </div>
-              )}
-
-              {passwordSuccessMsg && (
-                <div className="p-3 bg-emerald-50 text-emerald-700 rounded-xl text-xs border border-emerald-100 font-semibold flex items-center gap-2">
-                  <UserCheck className="w-4 h-4" /> {passwordSuccessMsg}
-                </div>
-              )}
+              <FormFeedback pending={isSubmitting} error={submitError} success={passwordSuccessMsg} />
 
               <div>
                 <label className="block text-xs font-semibold text-gray-700 dark:text-green-100/90 mb-1">
@@ -1190,13 +1177,13 @@ export default function AdminUsersPage() {
                 >
                   Annuler
                 </button>
-                <button 
-                  type="submit" 
-                  disabled={isSubmitting}
+                <FormSubmitButton
+                  busy={isSubmitting}
+                  busyLabel="Mise à jour…"
                   className="px-4 py-2 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-gray-950 rounded-xl transition shadow-md disabled:opacity-50"
                 >
-                  {isSubmitting ? 'Mise à jour...' : 'Appliquer le mot de passe'}
-                </button>
+                  Appliquer le mot de passe
+                </FormSubmitButton>
               </div>
             </form>
           </div>

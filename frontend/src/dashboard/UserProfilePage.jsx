@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { User, Mail, Phone, Save } from 'lucide-react';
 import api from '../shared/api';
 import AvatarPicker from '../shared/components/AvatarPicker';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 
 export default function UserProfilePage() {
   const { user, updateUser, token, logout } = useAuth();
@@ -70,8 +71,7 @@ export default function UserProfilePage() {
         <p className="text-gray-500 dark:text-gray-400 mt-1">Photo et informations personnelles.</p>
       </div>
 
-      {message && <div className="p-3 bg-emerald-50 text-emerald-800 rounded-xl text-sm">{message}</div>}
-      {error && <div className="p-3 bg-red-50 text-red-700 rounded-xl text-sm">{error}</div>}
+      <FormFeedback pending={isSaving} error={error} success={message} />
 
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm overflow-hidden">
         <div className="p-6">
@@ -142,14 +142,13 @@ export default function UserProfilePage() {
             </div>
 
             <div className="pt-4 flex justify-end">
-              <button
-                type="submit"
-                disabled={isSaving}
+              <FormSubmitButton
+                busy={isSaving}
+                busyLabel="Enregistrement…"
                 className="flex items-center gap-2 bg-primary hover:bg-secondary text-white font-medium py-2.5 px-6 rounded-lg disabled:opacity-70"
               >
-                <Save className="w-5 h-5" />
-                {isSaving ? 'Enregistrement…' : 'Enregistrer'}
-              </button>
+                <><Save className="w-5 h-5" /> Enregistrer</>
+              </FormSubmitButton>
             </div>
           </form>
         </div>

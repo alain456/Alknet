@@ -1,6 +1,6 @@
 """Throttling DRF — assoupli pour la SPA publique (listes GET)."""
 from django.conf import settings
-from rest_framework.throttling import AnonRateThrottle, UserRateThrottle, ScopedRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle, ScopedRateThrottle, SimpleRateThrottle
 from rest_framework.exceptions import Throttled
 
 
@@ -65,6 +65,25 @@ class ServicesPublicThrottle(ScopedRateThrottle):
 class BurundiPayThrottle(ScopedRateThrottle):
     """Throttle pour les endpoints de paiement."""
     scope = 'burundipay'
+
+
+class HotelBookingThrottle(SimpleRateThrottle):
+    """Throttle strict pour la création publique de réservations hôtel.
+
+    Protège contre le spam de réservations (créations en base, initiations
+    BurundiPay et emails) bien en deçà du throttle anon global.
+    Par IP pour les invités, par utilisateur pour les connectés.
+    NB : SimpleRateThrottle (scope de classe) et non ScopedRateThrottle,
+    qui lit le scope sur la vue (`throttle_scope`).
+    """
+    scope = 'hotel_booking'
+
+    def get_cache_key(self, request, view):
+        if request.user and request.user.is_authenticated:
+            ident = f'user-{request.user.id}'
+        else:
+            ident = self.get_ident(request)
+        return self.cache_format % {'scope': self.scope, 'ident': ident}
 
 
 class UserRoleBasedThrottle(UserRateThrottle):

@@ -73,7 +73,9 @@ class UserSerializer(serializers.ModelSerializer):
         if owned:
             permissions = ['*']
             system_access_level = None
-            # Hôtel : permissions PMS du rôle « Propriétaire » (Rôles & Permissions)
+            role_name = 'Propriétaire'
+            # Hôtel : deux acteurs seulement — le propriétaire agit comme « Manager »
+            # (permissions PMS du rôle Manager, voir hotel.role_defaults).
             cat_name = (owned.primary_category.name if owned.primary_category_id else '') or ''
             cat_slug = (owned.primary_category.slug if owned.primary_category_id else '') or ''
             cat_module = (owned.primary_category.module if owned.primary_category_id else '') or ''
@@ -81,6 +83,7 @@ class UserSerializer(serializers.ModelSerializer):
                 not cat_module
                 and any(k in cat_name.lower() or k in cat_slug.lower() for k in ('hôtel', 'hotel', 'hôtellerie', 'hotellerie'))
             ):
+                role_name = 'Manager'
                 try:
                     from hotel.role_defaults import get_hotel_owner_role
                     owner_role = get_hotel_owner_role(owned)
@@ -96,7 +99,7 @@ class UserSerializer(serializers.ModelSerializer):
                 'id': str(owned.id),
                 'name': owned.name,
                 'relationship': 'OWNER',
-                'role_name': 'Propriétaire',
+                'role_name': role_name,
                 'permissions': permissions,
                 'system_access_level': system_access_level,
                 'category_name': cat_name,

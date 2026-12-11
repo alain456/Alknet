@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Calendar, Clock, Video, User, FileText, CheckCircle } from 'lucide-react';
 import hospitalService from './hospitalService';
 import { useAuth } from '../context/AuthContext';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 
 export default function AppointmentBooking({ doctor, hospitalId, hospitalName, onClose, onSuccess }) {
   const { token, user } = useAuth();
@@ -60,7 +61,7 @@ export default function AppointmentBooking({ doctor, hospitalId, hospitalName, o
       </div>
 
       <div className="p-6">
-        {error && <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg">{error}</div>}
+        <FormFeedback pending={submitting} error={error} className="mb-4" />
 
         {step < 3 && (
           <div className="flex items-center mb-6">
@@ -121,10 +122,10 @@ export default function AppointmentBooking({ doctor, hospitalId, hospitalName, o
             <div className="flex gap-3">
               <button type="button" onClick={() => setStep(1)}
                 className="flex-1 border py-3 rounded-xl">Retour</button>
-              <button type="submit" disabled={submitting}
+              <FormSubmitButton busy={submitting} busyLabel="Envoi…"
                 className="flex-1 bg-teal-600 text-white py-3 rounded-xl disabled:opacity-50">
-                {submitting ? 'Envoi...' : 'Confirmer'}
-              </button>
+                Confirmer
+              </FormSubmitButton>
             </div>
           </form>
         )}

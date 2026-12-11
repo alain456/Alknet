@@ -5,6 +5,7 @@ import restaurantService, { listOf } from '../restaurantService';
 import { btnPrimary, fieldClass } from '../ui';
 import { googleMapsSearchUrl } from '../../shared/mapLink';
 import { useAuth } from '../../context/AuthContext';
+import { FormFeedback, FormSubmitButton } from '../../shared/components/FormState';
 
 const SECTIONS = {
   entrees: 'Entrées',
@@ -200,8 +201,7 @@ export default function PublicRestaurant() {
             <p className="text-sm text-ink-muted">Les réservations en ligne sont temporairement fermées. Veuillez nous contacter directement.</p>
           ) : (
             <form onSubmit={book} className="grid sm:grid-cols-2 gap-3">
-              {err && <p className="sm:col-span-2 text-error text-sm">{err}</p>}
-              {ok && <p className="sm:col-span-2 text-sm font-bold text-ink">{ok}</p>}
+              <FormFeedback pending={saving} error={err} success={ok} className="sm:col-span-2" />
               <input className={fieldClass} required placeholder="Votre nom" value={form.guest_name} onChange={(e) => setForm({ ...form, guest_name: e.target.value })} />
               <input className={fieldClass} placeholder="Téléphone" value={form.guest_phone} onChange={(e) => setForm({ ...form, guest_phone: e.target.value })} />
               <input className={fieldClass} type="email" placeholder="E-mail" value={form.guest_email} onChange={(e) => setForm({ ...form, guest_email: e.target.value })} />
@@ -209,9 +209,9 @@ export default function PublicRestaurant() {
               <input className={fieldClass} type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
               <input className={fieldClass} type="time" required value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
               <textarea className={`sm:col-span-2 ${fieldClass}`} rows={3} placeholder="Note (anniversaire, terrasse…)" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-              <button type="submit" disabled={saving} className={btnPrimary}>
-                {saving ? 'Envoi…' : 'Réserver une table'}
-              </button>
+              <FormSubmitButton busy={saving} busyLabel="Envoi…" className={btnPrimary}>
+                Réserver une table
+              </FormSubmitButton>
             </form>
           )}
         </Section>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 import providerService from './providerService';
 
 const empty = {
@@ -81,10 +82,9 @@ export default function ContactRequestForm({ providerId, offerId, offerTitle, of
       {offerTitle && (
         <p className="text-sm text-ink-muted">Au sujet de : {offerTitle}</p>
       )}
-      {error && <p className="text-sm text-error">{error}</p>}
+      <FormFeedback pending={busy} error={error} success={done} />
       {done && (
         <div className="space-y-1">
-          <p className="text-sm font-semibold text-ink">{done}</p>
           {reference ? <p className="text-sm text-ink-muted">Numéro de dossier : {reference}</p> : null}
           {followUrl ? (
             <a href={followUrl} className="text-sm text-primary font-semibold">Suivre cette demande</a>
@@ -127,9 +127,9 @@ export default function ContactRequestForm({ providerId, offerId, offerTitle, of
         <span className="font-medium text-ink">Votre besoin *</span>
         <textarea required rows={4} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className={fieldClass} />
       </label>
-      <button type="submit" disabled={busy} className="px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-40">
-        {busy ? 'Envoi…' : 'Envoyer la demande'}
-      </button>
+      <FormSubmitButton busy={busy} busyLabel="Envoi…" className="px-4 py-2 bg-primary text-white rounded-xl font-semibold disabled:opacity-40">
+        Envoyer la demande
+      </FormSubmitButton>
     </form>
   );
 }

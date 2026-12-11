@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Search, Briefcase, MapPin, Building2, Store, Stethoscope, Laptop, HardHat,
   Sprout, Car, GraduationCap, Heart, Gavel, ShoppingBag, ShieldCheck,
-  CheckCircle2, HeartPulse, ChevronLeft, ChevronRight, User,
+  CheckCircle2, HeartPulse, ChevronLeft, ChevronRight, User, Pill, Hotel,
 } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../shared/api';
@@ -55,7 +55,17 @@ const ICON_MAP = {
   Services: Briefcase,
 };
 
-function categoryIcon(name) {
+// Icône administrée par le super-admin (champ `icon`, mêmes noms que
+// l'écran Admin → Secteurs & Catégories) : priorité sur le mapping par nom.
+const ICON_BY_FIELD = {
+  Building2, Pill, Stethoscope, Hotel, Store, Laptop, HardHat,
+  Sprout, Car, GraduationCap, Briefcase,
+};
+
+function categoryIcon(cat) {
+  const iconField = typeof cat === 'string' ? '' : cat?.icon;
+  if (iconField && ICON_BY_FIELD[iconField]) return ICON_BY_FIELD[iconField];
+  const name = typeof cat === 'string' ? cat : cat?.name;
   return Object.entries(ICON_MAP).find(([key]) =>
     (name || '').toLowerCase().includes(key.toLowerCase())
   )?.[1] || Briefcase;
@@ -494,7 +504,7 @@ export default function LandingPage() {
         ) : categories.length > 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {categories.map((cat) => {
-              const IconComp = categoryIcon(cat.name);
+              const IconComp = categoryIcon(cat);
               return (
                 <button
                   key={cat.id}

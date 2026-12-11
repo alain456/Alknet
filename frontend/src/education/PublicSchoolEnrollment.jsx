@@ -7,6 +7,7 @@ import { api } from '../shared/api';
 import { useAuth } from '../context/AuthContext';
 import EnrollmentPaymentChoice from './EnrollmentPaymentChoice';
 import BurundiPayPayerField from '../shared/components/BurundiPayPayerField';
+import { FormSubmitButton } from '../shared/components/FormState';
 import { downloadApplicationPdf } from './dossierPdf';
 import { isValidBurundiPayPhone, normalizeBurundiPayPhone } from '../shared/components/burundiPayPhone';
 
@@ -706,22 +707,19 @@ export default function PublicSchoolEnrollment() {
                 >
                   <ChevronLeft className="w-5 h-5" /> Retour
                 </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
+                <FormSubmitButton
+                  busy={submitting}
+                  busyLabel="Traitement…"
                   className="flex-1 py-3 bg-primary text-surface font-bold rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 border-2 border-accent"
                 >
-                  {submitting
-                    ? 'Traitement…'
-                    : classFull
-                      ? 'Rejoindre la liste d’attente'
-                      : feeAmount > 0 && paymentMethod === 'BURUNDIPAY'
-                        ? 'Envoyer et payer'
-                        : feeAmount > 0
-                          ? 'Envoyer le dossier'
-                          : 'Envoyer ma candidature'}
-                  <ChevronRight className="w-5 h-5" />
-                </button>
+                  <>{classFull
+                    ? 'Rejoindre la liste d’attente'
+                    : feeAmount > 0 && paymentMethod === 'BURUNDIPAY'
+                      ? 'Envoyer et payer'
+                      : feeAmount > 0
+                        ? 'Envoyer le dossier'
+                        : 'Envoyer ma candidature'} <ChevronRight className="w-5 h-5" /></>
+                </FormSubmitButton>
               </div>
             </div>
           </form>

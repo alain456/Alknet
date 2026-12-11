@@ -1,4 +1,4 @@
-"""Notifications gouvernante — ménage requis après check-out / changement de chambre."""
+"""Notifications ménage — chambre en nettoyage requise après check-out / changement de chambre."""
 from __future__ import annotations
 
 import logging
@@ -103,7 +103,7 @@ def notify_cleaning_required(hotel, room, task=None, stay=None, reason='checkout
             'sent': False,
             'in_app': 0,
             'emails': [],
-            'error': 'Aucune gouvernante / lead ménage trouvé.',
+            'error': 'Aucun destinataire ménage (Manager ou Réceptionniste) trouvé.',
             'room_number': room_number,
             'task_id': task_id,
         }

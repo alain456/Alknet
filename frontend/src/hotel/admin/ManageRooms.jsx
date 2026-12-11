@@ -27,6 +27,8 @@ const HK = [
 
 const emptyForm = {
   number: '',
+  name: '',
+  tagline: '',
   floor: '',
   room_type: '',
   description: '',
@@ -34,6 +36,7 @@ const emptyForm = {
   housekeeping_status: 'READY',
   maintenance_status: '',
   amenities_text: '',
+  highlights_text: '',
   photos: [],
   commissioned_at: '',
   is_active: true,
@@ -55,6 +58,8 @@ function textToAmenities(text) {
 function formFromItem(item) {
   return {
     number: item.number || '',
+    name: item.name || '',
+    tagline: item.tagline || '',
     floor: item.floor || '',
     room_type: item.room_type || '',
     description: item.description || '',
@@ -62,6 +67,7 @@ function formFromItem(item) {
     housekeeping_status: item.housekeeping_status || 'READY',
     maintenance_status: item.maintenance_status || '',
     amenities_text: amenitiesToText(item.amenities),
+    highlights_text: amenitiesToText(item.highlights),
     photos: Array.isArray(item.photos) ? item.photos.filter(Boolean) : [],
     commissioned_at: item.commissioned_at || '',
     is_active: item.is_active !== false,
@@ -71,6 +77,8 @@ function formFromItem(item) {
 function payloadFromForm(form) {
   return {
     number: String(form.number || '').trim(),
+    name: String(form.name || '').trim(),
+    tagline: String(form.tagline || '').trim(),
     floor: String(form.floor || '').trim(),
     room_type: form.room_type,
     description: String(form.description || '').trim(),
@@ -78,6 +86,7 @@ function payloadFromForm(form) {
     housekeeping_status: form.housekeeping_status,
     maintenance_status: String(form.maintenance_status || '').trim(),
     amenities: textToAmenities(form.amenities_text),
+    highlights: textToAmenities(form.highlights_text),
     photos: Array.isArray(form.photos) ? form.photos.filter(Boolean) : [],
     commissioned_at: form.commissioned_at || null,
     is_active: Boolean(form.is_active),
@@ -156,7 +165,7 @@ export default function ManageRooms() {
       if (filterType && String(r.room_type) !== String(filterType)) return false;
       if (filterOps && r.operational_status !== filterOps) return false;
       if (!q) return true;
-      const hay = `${r.number || ''} ${r.floor || ''} ${r.room_type_name || ''}`.toLowerCase();
+      const hay = `${r.number || ''} ${r.name || ''} ${r.floor || ''} ${r.room_type_name || ''}`.toLowerCase();
       return hay.includes(q);
     });
   }, [rooms, search, filterType, filterOps, showInactive]);
@@ -314,6 +323,25 @@ export default function ManageRooms() {
             </div>
 
             <div>
+              <label className="block text-xs font-bold text-ink-muted mb-1">Nom du logement (vitrine publique)</label>
+              <input
+                className={fieldClass}
+                placeholder="ex. Villa Hibiscus, Suite Panoramique… (lien public /chambres/villa-hibiscus)"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-ink-muted mb-1">Accroche (tagline)</label>
+              <input
+                className={fieldClass}
+                placeholder="ex. Villa privée avec piscine privée et vue sur le lac Tanganyika"
+                value={form.tagline}
+                onChange={(e) => setForm({ ...form, tagline: e.target.value })}
+              />
+            </div>
+
+            <div>
               <label className="block text-xs font-bold text-ink-muted mb-1">Type *</label>
               <select
                 required
@@ -435,6 +463,16 @@ export default function ManageRooms() {
             </div>
 
             <div>
+              <label className="block text-xs font-bold text-ink-muted mb-1">Points forts (fiche publique)</label>
+              <input
+                className={fieldClass}
+                placeholder="Private plunge pool, Vue panoramique, Terrasse privée…"
+                value={form.highlights_text}
+                onChange={(e) => setForm({ ...form, highlights_text: e.target.value })}
+              />
+            </div>
+
+            <div>
               <label className="block text-xs font-bold text-ink-muted mb-1">Mise en service</label>
               <input
                 type="date"
@@ -528,7 +566,10 @@ export default function ManageRooms() {
                       key={r.id}
                       className={`border-b border-accent/10 text-ink ${editingId === r.id ? 'bg-accent/20' : ''}`}
                     >
-                      <td className="py-3 pr-2 font-extrabold">{r.number}</td>
+                      <td className="py-3 pr-2 font-extrabold">
+                        {r.number}
+                        {r.name && <span className="block text-[11px] font-bold text-primary">{r.name}</span>}
+                      </td>
                       <td className="py-3 pr-2 font-medium">{r.room_type_name || '—'}</td>
                       <td className="py-3 pr-2">{r.floor || '—'}</td>
                       <td className="py-3 pr-2">

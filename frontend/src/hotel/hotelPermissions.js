@@ -209,68 +209,29 @@ export const HOTEL_FRONT_DESK_PERMS = [
   'hotel.reservations.view', 'hotel.reservations.create', 'hotel.reservations.update',
 ];
 
-export const HOTEL_OWNER_PERMS = [
-  'hotel.manage',
-  'hotel.owner',
-  ...HOTEL_PERM_GROUPS.flatMap((g) => g.actions.map((a) => a.key)),
-];
-
 export const HOTEL_PREDEFINED_ROLES = [
   {
-    name: 'Propriétaire',
-    perms: HOTEL_OWNER_PERMS,
-    description: 'Compte propriétaire — droits PMS éditables (abonnement plateforme inchangé)',
-    isOwner: true,
-  },
-  {
-    name: 'Manager hôtel',
+    name: 'Manager',
     perms: ['hotel.manage', ...HOTEL_PERM_GROUPS.flatMap((g) => g.actions.map((a) => a.key))],
-    description: 'Admin PMS + Rôles & Permissions',
+    aliases: ['Manager hôtel', 'Propriétaire'],
+    description: 'Manager de l’hôtel — administration complète du PMS',
   },
   {
     name: 'Réceptionniste',
-    perms: HOTEL_FRONT_DESK_PERMS,
-    aliases: ['Réception / Front desk', 'Reception / Front desk', 'Front desk'],
-    description: 'Check-in/out et clients',
-  },
-  {
-    name: 'Agent réservations',
     perms: [
-      'hotel.reservations',
-      'hotel.reservations.view', 'hotel.reservations.create', 'hotel.reservations.update',
-      'hotel.reservations.delete', 'hotel.reservations.confirm', 'hotel.reservations.cancel',
-      'hotel.reservations.reply',
-      'hotel.rates.view', 'hotel.room_types.view', 'hotel.rooms.view',
+      'hotel.front_desk',
+      'hotel.stays.view', 'hotel.stays.update', 'hotel.stays.check_in', 'hotel.stays.check_out',
       'hotel.guests.view', 'hotel.guests.create', 'hotel.guests.update',
-    ],
-    description: 'CRUD réservations + confirmer / refuser / répondre',
-  },
-  {
-    name: 'Gouvernante',
-    perms: [
-      'hotel.housekeeping.lead', 'hotel.housekeeping',
-      'hotel.housekeeping.view', 'hotel.housekeeping.update', 'hotel.housekeeping.assign',
+      'hotel.reservations.view', 'hotel.reservations.create', 'hotel.reservations.update',
+      'hotel.reservations.confirm', 'hotel.reservations.cancel', 'hotel.reservations.reply',
       'hotel.rooms.view', 'hotel.rooms.update',
+      'hotel.room_types.view', 'hotel.rates.view', 'hotel.services.view',
+      'hotel.housekeeping', 'hotel.housekeeping.view', 'hotel.housekeeping.update', 'hotel.housekeeping.assign',
+      'hotel.maintenance', 'hotel.maintenance.view', 'hotel.maintenance.create', 'hotel.maintenance.update',
+      'hotel.cashier', 'hotel.cashier.view', 'hotel.cashier.create', 'hotel.cashier.update',
+      'hotel.staff.view', 'hotel.reports.view',
     ],
-    description: 'Superviser le ménage',
-  },
-  {
-    name: 'Agent de ménage',
-    perms: ['hotel.housekeeping', 'hotel.housekeeping.view', 'hotel.housekeeping.update', 'hotel.rooms.view'],
-    description: 'Tâches de ménage',
-  },
-  {
-    name: 'Caissier',
-    perms: ['hotel.cashier', 'hotel.cashier.view', 'hotel.cashier.create', 'hotel.cashier.update', 'hotel.stays.view'],
-    description: 'Folios et paiements',
-  },
-  {
-    name: 'Maintenance',
-    perms: [
-      'hotel.maintenance',
-      'hotel.maintenance.view', 'hotel.maintenance.create', 'hotel.maintenance.update', 'hotel.maintenance.resolve',
-      'hotel.rooms.view', 'hotel.rooms.update',
-    ],
-    description: 'Tickets techniques',
+    aliases: ['Agent réservations', 'Gouvernante', 'Agent de ménage', 'Caissier', 'Maintenance'],
+    description: 'Réceptionniste — réservations, check-in/out, clients, ménage, maintenance courante et encaissements',
   },
 ];

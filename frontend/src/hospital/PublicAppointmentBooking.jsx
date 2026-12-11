@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import api from '../shared/api';
 import hospitalService, { APPOINTMENT_STATUS_LABELS } from './hospitalService';
 import BurundiPayPayerField from '../shared/components/BurundiPayPayerField';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 import { isValidBurundiPayPhone, normalizeBurundiPayPhone } from '../shared/components/burundiPayPhone';
 
 const STEPS = ['Hôpital', 'Service', 'Créneau', 'Motif & paiement', 'Confirmation'];
@@ -271,9 +272,7 @@ export default function PublicAppointmentBooking() {
           ))}
         </div>
 
-        {error && (
-          <div className="p-4 bg-alert/10 border-2 border-alert text-ink rounded-xl text-sm font-medium">{error}</div>
-        )}
+        <FormFeedback error={error} />
 
         {step === 0 && (
           <div className="space-y-4 bg-surface border-2 border-accent rounded-2xl p-5 sm:p-7 shadow-sm">
@@ -479,18 +478,13 @@ export default function PublicAppointmentBooking() {
                   Aucun paiement requis pour ce médecin.
                 </div>
               )}
-              <button
-                type="submit"
-                disabled={submitting}
+              <FormSubmitButton
+                busy={submitting}
+                busyLabel="Traitement…"
                 className="w-full py-3 bg-primary text-surface font-bold rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 border-2 border-accent"
               >
-                {submitting
-                  ? 'Traitement...'
-                  : consultationFee > 0
-                    ? 'Réserver et payer'
-                    : 'Envoyer ma demande'}
-                <ChevronRight className="w-5 h-5" />
-              </button>
+                <>{consultationFee > 0 ? 'Réserver et payer' : 'Envoyer ma demande'} <ChevronRight className="w-5 h-5" /></>
+              </FormSubmitButton>
             </div>
           </form>
         )}

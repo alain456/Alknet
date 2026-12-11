@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import BurundiPayPayerField from '../shared/components/BurundiPayPayerField';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 import { isValidBurundiPayPhone } from '../shared/components/burundiPayPhone';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -63,6 +64,7 @@ export default function ReservationBookingForm({
   setForm,
   roomTypes = [],
   rates = [],
+  services = [],
   availableRooms = [],
   availability,
   currency = 'BIF',
@@ -144,13 +146,55 @@ export default function ReservationBookingForm({
     return '';
   })();
 
+  const dateError = (() => {
+    if (form.check_in_date && form.check_in_date < today()) {
+      return 'La date d’arrivée ne peut pas être dans le passé.';
+    }
+    if (form.check_in_date && form.check_out_date && nights <= 0) {
+      return 'Le départ doit être après l’arrivée (au moins 1 nuit).';
+    }
+    const minNights = Number(selectedRate?.min_nights) || 1;
+    if (selectedRate && nights > 0 && nights < minNights) {
+      return `Séjour minimum de ${minNights} nuit(s) pour le tarif « ${selectedRate.name} ».`;
+    }
+    return '';
+  })();
+  const minCheckOut = (() => {
+    if (!form.check_in_date) return plusDays(1);
+    const d = new Date(`${form.check_in_date}T12:00:00`);
+    if (Number.isNaN(d.getTime())) return plusDays(1);
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().slice(0, 10);
+  })();
+
   const perNight = Number(
     selectedRate?.price_per_night
     || selectedType?.base_price
     || 0,
   );
   const rateCurrency = selectedRate?.currency || currency;
-  const estimatedTotal = perNight * nights;
+
+  // Extras « Compléter votre séjour » (public uniquement, services de l'hôtel).
+  const [selectedExtras, setSelectedExtras] = useState({});
+  const extrasList = useMemo(
+    () => (mode === 'public' ? services.filter((s) => s.is_active !== false) : []),
+    [mode, services],
+  );
+  const extrasSnapshot = useMemo(
+    () => extrasList
+      .filter((s) => Number(selectedExtras[s.id]) > 0)
+      .map((s) => ({
+        id: s.id,
+        quantity: Number(selectedExtras[s.id]) || 0,
+        name: s.name,
+        unit: s.unit || 'unité',
+        unit_price: Number(s.unit_price) || 0,
+      })),
+    [extrasList, selectedExtras],
+  );
+  const extrasTotal = extrasSnapshot.reduce((sum, x) => sum + x.unit_price * x.quantity, 0);
+
+  const estimatedTotal = perNight * nights + extrasTotal;
   const priceUnavailable = Boolean(form.room_type) && !(perNight > 0) && !ratesForType.length;
   const showPaymentBlock = mode === 'public' || estimatedTotal > 0;
   const publicRoomUnavailable = mode === 'public'
@@ -158,7 +202,7 @@ export default function ReservationBookingForm({
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (capacityError || priceUnavailable || publicRoomUnavailable) return;
+    if (capacityError || dateError || priceUnavailable || publicRoomUnavailable) return;
     if (estimatedTotal > 0 && !isValidBurundiPayPhone(form.payer_phone)) {
       return;
     }
@@ -168,6 +212,7 @@ export default function ReservationBookingForm({
     onSubmit?.({
       ...form,
       rate_plan: rateId || undefined,
+      extras: extrasSnapshot.map(({ id, quantity }) => ({ id, quantity })),
       payment_mode: 'BURUNDIPAY',
       nights,
       estimated_total: estimatedTotal,
@@ -185,7 +230,7 @@ export default function ReservationBookingForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {err && <p className="text-sm text-alert font-bold whitespace-pre-wrap">{err}</p>}
+      <FormFeedback pending={saving} error={err} />
 
       {mode === 'public' && selectedType && (
         <div className="rounded-2xl border-2 border-accent/40 bg-surface px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -214,6 +259,7 @@ export default function ReservationBookingForm({
           <input
             type="date"
             required
+            min={today()}
             className={fieldClass}
             value={form.check_in_date}
             onChange={(e) => setForm({ ...form, check_in_date: e.target.value })}
@@ -224,12 +270,17 @@ export default function ReservationBookingForm({
           <input
             type="date"
             required
+            min={minCheckOut}
             className={fieldClass}
             value={form.check_out_date}
             onChange={(e) => setForm({ ...form, check_out_date: e.target.value })}
           />
         </div>
       </div>
+
+      {dateError && (
+        <p className="text-xs text-alert font-bold -mt-2">{dateError}</p>
+      )}
 
       <div>
         <label className="block text-xs font-bold text-ink-muted mb-1">Type de chambre *</label>
@@ -331,7 +382,7 @@ export default function ReservationBookingForm({
             </option>
             {availableRooms.map((room) => (
               <option key={room.id} value={room.id}>
-                Chambre {room.number} · {room.room_type_name}
+                {room.display_name || `Chambre ${room.number}`} · {room.room_type_name}
               </option>
             ))}
           </select>
@@ -397,11 +448,14 @@ export default function ReservationBookingForm({
           />
         </div>
         <div>
-          <label className="block text-xs font-bold text-ink-muted mb-1">Email</label>
+          <label className="block text-xs font-bold text-ink-muted mb-1">
+            Email{mode === 'public' ? ' *' : ''}
+          </label>
           <input
             type="email"
             className={fieldClass}
             placeholder="Email"
+            required={mode === 'public'}
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
           />
@@ -467,11 +521,62 @@ export default function ReservationBookingForm({
         />
       </div>
 
+      {extrasList.length > 0 && (
+        <fieldset className="rounded-2xl border-2 border-accent/30 bg-surface p-4 space-y-3">
+          <legend className="px-1 text-sm font-extrabold text-ink">Compléter votre séjour</legend>
+          <p className="text-xs text-ink-muted">
+            Prix indicatifs par {extrasList[0]?.unit || 'unité'} — ajoutés au total de la réservation,
+            le prix définitif est relu par l’hôtel.
+          </p>
+          {extrasList.map((service) => {
+            const qty = Number(selectedExtras[service.id]) || 0;
+            const checked = qty > 0;
+            return (
+              <div key={service.id} className="flex items-center gap-3 rounded-xl border border-accent/20 bg-white px-3 py-2.5">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(e) => setSelectedExtras((prev) => ({
+                    ...prev,
+                    [service.id]: e.target.checked ? Math.max(qty, 1) : 0,
+                  }))}
+                  aria-label={`Ajouter ${service.name}`}
+                />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-ink">{service.name}</p>
+                  <p className="text-[11px] text-ink-muted">
+                    {Number(service.unit_price || 0).toLocaleString()} {service.currency || currency}
+                    {' '}/ {service.unit || 'unité'}
+                    {service.description ? ` · ${service.description}` : ''}
+                  </p>
+                </div>
+                {checked && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button type="button" className="w-7 h-7 rounded-lg border-2 border-accent text-ink font-extrabold"
+                      aria-label={`Moins ${service.name}`}
+                      onClick={() => setSelectedExtras((prev) => ({ ...prev, [service.id]: Math.max(0, qty - 1) }))}>−</button>
+                    <span className="min-w-6 text-center text-sm font-extrabold">{qty}</span>
+                    <button type="button" className="w-7 h-7 rounded-lg border-2 border-accent text-ink font-extrabold"
+                      aria-label={`Plus ${service.name}`}
+                      onClick={() => setSelectedExtras((prev) => ({ ...prev, [service.id]: Math.min(qty + 1, 50) }))}>+</button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </fieldset>
+      )}
+
       {nights > 0 && selectedRate && (
         <div className="rounded-xl border-2 border-accent/30 bg-primary/5 px-4 py-3 text-sm">
           <p className="font-bold text-ink">
             Tarif « {selectedRate.name} » · {nights} nuit(s) · {perNight.toLocaleString()} {rateCurrency}/nuit
           </p>
+          {extrasSnapshot.map((x) => (
+            <p key={x.id} className="text-xs text-ink-muted font-medium">
+              + {x.name} × {x.quantity} ({x.unit}) — {(x.unit_price * x.quantity).toLocaleString()} {rateCurrency}
+            </p>
+          ))}
           <p className="text-primary font-extrabold text-base mt-0.5">
             Total estimé : {estimatedTotal.toLocaleString()} {rateCurrency}
           </p>
@@ -532,11 +637,12 @@ export default function ReservationBookingForm({
         </label>
       )}
 
-      <button
-        type="submit"
+      <FormSubmitButton
+        busy={saving}
+        busyLabel="Enregistrement…"
         disabled={
-          saving
-          || Boolean(capacityError)
+          Boolean(capacityError)
+          || Boolean(dateError)
           || priceUnavailable
           || (mode === 'public' && publicRoomUnavailable)
           || (mode !== 'public' && availability && !availability.available_count)
@@ -544,8 +650,8 @@ export default function ReservationBookingForm({
         }
         className="w-full py-3 rounded-xl bg-primary text-surface font-bold border-2 border-accent disabled:opacity-50"
       >
-        {saving ? 'Enregistrement…' : (submitLabel || (mode === 'public' ? 'Réserver et payer' : 'Enregistrer'))}
-      </button>
+        {submitLabel || (mode === 'public' ? 'Réserver et payer' : 'Enregistrer')}
+      </FormSubmitButton>
     </form>
   );
 }

@@ -4,6 +4,7 @@ import {
   Mail, Phone, MapPin, CheckCircle2,
 } from 'lucide-react';
 import api from '../shared/api';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 import { extractMapCoordinates } from '../shared/mapLink';
 import useSiteContent from '../shared/useSiteContent';
 
@@ -298,11 +299,7 @@ function ContactPage({ page, paragraphs }) {
                   <h2 className="text-2xl font-bold text-ink mb-5">
                     Send us a message
                   </h2>
-                  {formError && (
-                    <div className="p-3 rounded-lg bg-alert/10 text-alert text-sm font-medium border border-alert/30">
-                      {formError}
-                    </div>
-                  )}
+                  <FormFeedback pending={sending} error={formError} />
                   <div className="grid sm:grid-cols-2 gap-4">
                     <label className="block space-y-1.5">
                       <span className="text-sm font-medium text-ink-muted">Name</span>
@@ -371,16 +368,13 @@ function ContactPage({ page, paragraphs }) {
                       placeholder="Message"
                     />
                   </label>
-                  <button
-                    type="submit"
-                    disabled={sending}
+                  <FormSubmitButton
+                    busy={sending}
+                    busyLabel="Sending…"
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 mt-1 bg-primary hover:opacity-95 text-white rounded-lg font-bold text-sm shadow-md disabled:opacity-60 transition"
                   >
-                    {sending ? (
-                      <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    ) : null}
-                    {sending ? 'Sending…' : 'Send'}
-                  </button>
+                    Send
+                  </FormSubmitButton>
                 </form>
               )}
             </div>

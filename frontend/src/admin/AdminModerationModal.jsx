@@ -4,6 +4,7 @@ import {
   ExternalLink, MapPin, Mail, Building2, Eye
 } from 'lucide-react';
 import api from '../shared/api';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 
 function emailFeedback(emailInfo, fallback) {
   if (!emailInfo) return fallback;
@@ -38,6 +39,7 @@ export default function AdminModerationModal({
   const [decisionMode, setDecisionMode] = useState(null); // 'approve' | 'reject' | null
   const [decisionMessage, setDecisionMessage] = useState('');
   const [processing, setProcessing] = useState(false);
+  const [decisionError, setDecisionError] = useState('');
 
   const fetchPending = async () => {
     setLoading(true);
@@ -80,14 +82,16 @@ export default function AdminModerationModal({
     if (!selectedBusiness) return;
     setDecisionMode(mode);
     setDecisionMessage('');
+    setDecisionError('');
   };
 
   const handleDecisionSubmit = async (e) => {
     e.preventDefault();
     if (!selectedBusiness || !decisionMode) return;
+    setDecisionError('');
     const message = decisionMessage.trim();
     if (decisionMode === 'reject' && !message) {
-      alert('Veuillez indiquer le motif de refus envoyé à l’entreprise.');
+      setDecisionError('Veuillez indiquer le motif de refus envoyé à l’entreprise.');
       return;
     }
 
@@ -104,7 +108,7 @@ export default function AdminModerationModal({
       await fetchPending();
       if (onRefresh) onRefresh();
     } catch (err) {
-      alert(`Erreur : ${err.message}`);
+      setDecisionError(err.message || 'La décision n’a pas pu être enregistrée.');
     } finally {
       setProcessing(false);
     }
@@ -324,6 +328,7 @@ export default function AdminModerationModal({
               </p>
 
               <form onSubmit={handleDecisionSubmit} className="space-y-3">
+                <FormFeedback pending={processing} error={decisionError} />
                 <textarea
                   required={decisionMode === 'reject'}
                   rows={4}
@@ -343,19 +348,17 @@ export default function AdminModerationModal({
                   >
                     Annuler
                   </button>
-                  <button
-                    type="submit"
-                    disabled={processing}
+                  <FormSubmitButton
+                    busy={processing}
+                    busyLabel="Envoi…"
                     className={`px-3 py-1.5 text-xs font-semibold text-white rounded-md disabled:opacity-50 cursor-pointer ${
                       decisionMode === 'approve' ? 'bg-green-700 hover:bg-green-800' : 'bg-red-600 hover:bg-red-700'
                     }`}
                   >
-                    {processing
-                      ? 'Envoi…'
-                      : decisionMode === 'approve'
-                        ? 'Approuver et envoyer l’email'
-                        : 'Refuser et envoyer l’email'}
-                  </button>
+                    {decisionMode === 'approve'
+                      ? 'Approuver et envoyer l’email'
+                      : 'Refuser et envoyer l’email'}
+                  </FormSubmitButton>
                 </div>
               </form>
             </div>

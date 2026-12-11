@@ -7,7 +7,7 @@ from django.db.models import Sum, Count, Q
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import viewsets, status
-from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.decorators import action, api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError, PermissionDenied
@@ -42,6 +42,7 @@ from .services import (
 )
 from .rate_resolution import resolve_rate_plan, synthetic_rates_for_public
 from .lodging import is_lodging_business
+from config.throttling import HotelBookingThrottle
 
 
 def _hotel(request):
@@ -126,7 +127,7 @@ class HotelProfileViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'], url_path='seed-roles')
     def seed_roles(self, request):
-        """Crée les rôles PMS pré-définis manquants (Manager, Réception, HK, Caisse…)."""
+        """Crée les deux rôles hôtel (Manager, Réceptionniste) et y fait converger le personnel."""
         hotel = _hotel(request)
         if not can_access_hotel_roles(request.user, hotel, 'create'):
             raise PermissionDenied('Permission hotel.roles requise.')
@@ -231,7 +232,7 @@ class RoomViewSet(TenantHotelMixin, viewsets.ModelViewSet):
         """Gouvernante / manager : chambre prête → de nouveau revendable (check-in)."""
         hotel = self.get_hotel()
         if not (is_housekeeping_lead(request.user, hotel) or is_hotel_admin(request.user, hotel)):
-            raise PermissionDenied('Seule la gouvernante (ou un manager) peut valider une chambre Prête.')
+            raise PermissionDenied('Seul le Manager ou le Réceptionniste peut valider une chambre Prête.')
         room = self.get_object()
         room.housekeeping_status = 'READY'
         if room.operational_status not in ('MAINTENANCE', 'BLOCKED', 'OUT_OF_SERVICE', 'OCCUPIED'):
@@ -1003,7 +1004,7 @@ class HousekeepingTaskViewSet(TenantHotelMixin, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         hotel = self.get_hotel()
         if not is_housekeeping_lead(self.request.user, hotel):
-            raise PermissionDenied('Seule la gouvernante peut créer / assigner des tâches.')
+            raise PermissionDenied('Seul le Manager ou le Réceptionniste peut créer / assigner des tâches.')
         serializer.save(hotel=hotel)
 
     @action(detail=True, methods=['post'])
@@ -2081,6 +2082,50 @@ def public_hotel_detail(request, hotel_id):
     )
     cover, gallery = _hotel_cover_and_gallery(b, profile, list(types))
     from profiles.images import display_business_logo
+
+    # Sections publiques d'hébergements : logements nommés regroupés par
+    # catégorie du type (Villas, Bungalows, Tentes…), chacune avec son nombre
+    # de logements et son prix « à partir de ».
+    cheapest_rates = {}
+    for rate in rates:
+        if not rate.is_active:
+            continue
+        key = str(rate.room_type_id)
+        current = cheapest_rates.get(key)
+        if current is None or rate.price_per_night < current.price_per_night:
+            cheapest_rates[key] = rate
+    sections = []
+    sections_by_key = {}
+    for room in rooms:
+        section_key = (room.room_type.category or '').strip() or room.room_type.name
+        section = sections_by_key.get(section_key)
+        if section is None:
+            section = {
+                'category': section_key,
+                'description': '',
+                'rooms': [],
+                '_room_objs': [],
+            }
+            sections_by_key[section_key] = section
+            sections.append(section)
+        if not section['description'] and (room.room_type.category_description or '').strip():
+            section['description'] = room.room_type.category_description.strip()
+        section['_room_objs'].append(room)
+    for section in sections:
+        section_rooms = section.pop('_room_objs')
+        section['rooms'] = PublicRoomCardSerializer(
+            section_rooms, many=True, context={'cheapest_rates': cheapest_rates},
+        ).data
+        section['rooms_count'] = len(section_rooms)
+        prices = [
+            Decimal(str(room_data.get('from_price') or 0))
+            for room_data in section['rooms']
+        ]
+        positive = [p for p in prices if p > 0]
+        section['from_price'] = str(min(positive)) if positive else '0'
+        section['currency'] = (
+            section['rooms'][0].get('from_currency', 'BIF') if section['rooms'] else 'BIF'
+        )
     return Response({
         'id': str(b.id),
         'name': b.name,
@@ -2117,29 +2162,49 @@ def public_hotel_detail(request, hotel_id):
         'rooms_count': rooms_count,
         'rooms_count_declared': rooms_count,
         'room_types': RoomTypeSerializer(types, many=True).data,
-        'rooms': PublicRoomCardSerializer(rooms, many=True).data,
+        'rooms': PublicRoomCardSerializer(
+            rooms, many=True, context={'cheapest_rates': cheapest_rates},
+        ).data,
+        'room_sections': sections,
         'rates': synthetic_rates_for_public(b, types, list(rates)),
         'services': HotelServiceSerializer(services, many=True).data,
     })
 
 
+def _public_room_by_ref(hotel, room_ref):
+    """Résout un logement public par UUID (ancien lien) ou par slug nommé."""
+    import uuid as _uuid
+
+    ref = str(room_ref or '').strip()
+    queryset = Room.objects.filter(
+        hotel=hotel, is_active=True, room_type__is_active=True,
+    ).select_related('room_type')
+    try:
+        return queryset.filter(id=_uuid.UUID(ref)).first()
+    except (ValueError, TypeError):
+        return queryset.filter(slug__iexact=ref).first()
+
+
+def _public_cheapest_rates_map(hotel, room_type_id):
+    cheapest = {}
+    for rate in RatePlan.objects.filter(
+        hotel=hotel, room_type_id=room_type_id, is_active=True,
+    ):
+        key = str(rate.room_type_id)
+        current = cheapest.get(key)
+        if current is None or rate.price_per_night < current.price_per_night:
+            cheapest[key] = rate
+    return cheapest
+
+
 @api_view(['GET'])
 @permission_classes([AllowAny])
-def public_room_detail(request, hotel_id, room_id):
+def public_room_detail(request, hotel_id, room_ref):
     from businesses.models import Business
     hotel = Business.objects.filter(id=hotel_id).select_related('hotel_profile').first()
     if not _public_hotel_visible(hotel):
         return Response({'detail': 'Hôtel introuvable.'}, status=404)
-    room = (
-        Room.objects.filter(
-            id=room_id,
-            hotel=hotel,
-            is_active=True,
-            room_type__is_active=True,
-        )
-        .select_related('room_type')
-        .first()
-    )
+    room = _public_room_by_ref(hotel, room_ref)
     if not room:
         return Response({'detail': 'Chambre introuvable.'}, status=404)
     profile = getattr(hotel, 'hotel_profile', None)
@@ -2150,6 +2215,7 @@ def public_room_detail(request, hotel_id, room_id):
             is_active=True,
         ).select_related('room_type')
     )
+    services = HotelService.objects.filter(hotel=hotel, is_active=True)
     from profiles.images import display_business_logo
     return Response({
         'hotel': {
@@ -2161,9 +2227,94 @@ def public_room_detail(request, hotel_id, room_id):
             'city': getattr(hotel, 'commune', None) or getattr(hotel, 'province', None) or '',
             'province': getattr(hotel, 'province', None) or '',
             'currency': getattr(profile, 'currency', 'BIF') if profile else 'BIF',
+            'check_in_time': str(getattr(profile, 'check_in_time', '14:00') or '14:00')[:5] if profile else '14:00',
+            'check_out_time': str(getattr(profile, 'check_out_time', '12:00') or '12:00')[:5] if profile else '12:00',
+            'phone': hotel.phone or '',
+            'email': hotel.email or '',
         },
-        'room': PublicRoomSerializer(room).data,
+        'room': PublicRoomSerializer(
+            room, context={'cheapest_rates': _public_cheapest_rates_map(hotel, room.room_type_id)},
+        ).data,
         'rates': synthetic_rates_for_public(hotel, [room.room_type], rates),
+        'services': HotelServiceSerializer(services, many=True).data,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def public_room_calendar(request, hotel_id, room_ref):
+    """Calendrier de disponibilités du logement (2 mois par défaut)."""
+    from businesses.models import Business
+    hotel = Business.objects.filter(id=hotel_id).select_related('hotel_profile').first()
+    if not _public_hotel_visible(hotel):
+        return Response({'detail': 'Hôtel introuvable.'}, status=404)
+    room = _public_room_by_ref(hotel, room_ref)
+    if not room:
+        return Response({'detail': 'Chambre introuvable.'}, status=404)
+    try:
+        months_count = int(request.query_params.get('months') or 2)
+    except (TypeError, ValueError):
+        months_count = 2
+    months_count = max(1, min(months_count, 6))
+
+    today = date.today()
+    start = today.replace(day=1)
+    end_year = start.year + (start.month - 1 + months_count) // 12
+    end_month = (start.month - 1 + months_count) % 12 + 1
+    end = date(end_year, end_month, 1)
+
+    booked = set()
+    reservations = Reservation.objects.filter(
+        hotel=hotel,
+        room=room,
+        status__in=Reservation.ACTIVE_STATUSES,
+        check_in_date__lt=end,
+        check_out_date__gt=start,
+    ).values_list('check_in_date', 'check_out_date')
+    for ci, co in reservations:
+        current = max(ci, start)
+        last = min(co, end)
+        while current < last:
+            booked.add(current)
+            current += timedelta(days=1)
+
+    months = []
+    cursor = start
+    month_labels = [
+        'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
+        'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
+    ]
+    for _ in range(months_count):
+        next_cursor = date(
+            cursor.year + (cursor.month // 12),
+            (cursor.month % 12) + 1,
+            1,
+        )
+        days = []
+        current = cursor
+        while current < next_cursor:
+            if current < today:
+                state = 'past'
+            elif current in booked:
+                state = 'booked'
+            else:
+                state = 'available'
+            days.append({'date': current.isoformat(), 'state': state})
+            current += timedelta(days=1)
+        months.append({
+            'year': cursor.year,
+            'month': cursor.month,
+            'label': f'{month_labels[cursor.month - 1]} {cursor.year}',
+            'days': days,
+        })
+        cursor = next_cursor
+
+    return Response({
+        'room_id': str(room.id),
+        'room_slug': room.slug or '',
+        'display_name': room.display_name,
+        'months': months,
+        'booked_dates': sorted(d.isoformat() for d in booked if d >= today),
     })
 
 
@@ -2195,6 +2346,9 @@ def public_availability(request, hotel_id):
             {
                 'id': str(room.id),
                 'number': room.number,
+                'name': room.name or '',
+                'slug': room.slug or '',
+                'display_name': room.display_name,
                 'room_type': str(room.room_type_id),
                 'room_type_name': room.room_type.name,
             }
@@ -2203,8 +2357,55 @@ def public_availability(request, hotel_id):
     })
 
 
+def _parse_booking_extras(hotel, raw_extras, expected_currency):
+    """Valide les extras choisis (« Compléter votre séjour ») et fige le snapshot.
+
+    Même logique que les services à la carte existants : prix relus en base
+    (jamais ceux du client), devise unique de la réservation, quantité bornée.
+    Retourne (snapshot, total Decimal).
+    """
+    if raw_extras in (None, '', []):
+        return [], Decimal('0')
+    if not isinstance(raw_extras, list):
+        raise ValidationError({'extras': 'Liste d’extras invalide.'})
+    snapshot = []
+    total = Decimal('0')
+    for item in raw_extras:
+        if not isinstance(item, dict):
+            raise ValidationError({'extras': 'Extra invalide.'})
+        service_id = item.get('id') or item.get('service_id') or item.get('service')
+        try:
+            quantity = int(item.get('quantity') or item.get('qty') or 1)
+        except (TypeError, ValueError):
+            raise ValidationError({'extras': 'Quantité invalide.'}) from None
+        if quantity < 1 or quantity > 50:
+            raise ValidationError({'extras': 'Quantité invalide (1 à 50).'})
+        service = HotelService.objects.filter(
+            id=service_id, hotel=hotel, is_active=True,
+        ).first()
+        if not service:
+            raise ValidationError({'extras': 'Service supplémentaire introuvable.'})
+        if expected_currency and service.currency and service.currency != expected_currency:
+            raise ValidationError({
+                'extras': 'La devise d’un extra diffère de celle de la réservation.',
+            })
+        line_total = (service.unit_price or Decimal('0')) * quantity
+        total += line_total
+        snapshot.append({
+            'service_id': str(service.id),
+            'name': service.name,
+            'unit': service.unit or 'unité',
+            'unit_price': str(service.unit_price),
+            'currency': service.currency or expected_currency or 'BIF',
+            'quantity': quantity,
+            'total': str(line_total),
+        })
+    return snapshot, total
+
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([HotelBookingThrottle])
 def public_book(request, hotel_id):
     """Réservation en ligne client → statut PENDING (confirmée par l'hôtel)."""
     from businesses.models import Business
@@ -2223,6 +2424,8 @@ def public_book(request, hotel_id):
         raise ValidationError({'dates': 'Dates invalides.'})
     if co <= ci:
         raise ValidationError({'check_out_date': 'Départ après arrivée.'})
+    if ci < date.today():
+        raise ValidationError({'check_in_date': 'La date d’arrivée ne peut pas être dans le passé.'})
     requested_room_id = data.get('room')
     first = (data.get('first_name') or '').strip()
     last = (data.get('last_name') or '').strip()
@@ -2232,6 +2435,8 @@ def public_book(request, hotel_id):
     email = (data.get('email') or '').strip()
     if auth_user and not email:
         email = auth_user.email or ''
+    if not email:
+        raise ValidationError({'email': 'Un email est requis pour confirmer votre réservation.'})
 
     free = available_rooms(b, room_type.id, ci, co)
     if requested_room_id:
@@ -2264,9 +2469,21 @@ def public_book(request, hotel_id):
                 'Veuillez choisir un autre type ou réessayer plus tard.'
             ),
         })
+    nights = (co - ci).days
+    if nights < (rate.min_nights or 1):
+        raise ValidationError({
+            'rate_plan': f'Séjour minimum de {rate.min_nights} nuit(s) pour ce tarif.',
+        })
 
-    adults = int(data.get('adults') or 1)
-    children = int(data.get('children') or 0)
+    try:
+        adults = int(data.get('adults') or 1)
+        children = int(data.get('children') or 0)
+    except (TypeError, ValueError):
+        raise ValidationError({'guests': 'Nombre d’adultes/enfants invalide.'}) from None
+    if adults < 1:
+        raise ValidationError({'adults': 'Au moins 1 adulte requis.'})
+    if children < 0:
+        raise ValidationError({'children': 'Nombre d’enfants invalide.'})
     if adults > (room_type.capacity_adults or 0):
         raise ValidationError({
             'adults': f'Maximum {room_type.capacity_adults} adulte(s) pour ce type.',
@@ -2278,6 +2495,9 @@ def public_book(request, hotel_id):
 
     amount = rate.price_per_night
     total, _ = compute_total(amount, ci, co)
+    rate_currency = rate.currency or getattr(getattr(b, 'hotel_profile', None), 'currency', None) or 'BIF'
+    extras_snapshot, extras_total = _parse_booking_extras(b, data.get('extras'), rate_currency)
+    total = total + extras_total
 
     with transaction.atomic():
         booking_room = None
@@ -2313,19 +2533,41 @@ def public_book(request, hotel_id):
             if not booking_room:
                 raise ValidationError({'availability': 'Aucune chambre disponible sur ces dates.'})
 
-        guest = Guest.objects.create(
-            hotel=b,
-            user=auth_user,
-            first_name=first,
-            last_name=last,
-            phone=(
-                (data.get('phone') or '').strip()
-                or (data.get('payer_phone') or '').strip()
-                or (getattr(auth_user, 'phone_number', None) or '')
-            ),
-            email=email,
-            notes=data.get('notes') or '',
+        guest_phone = (
+            (data.get('phone') or '').strip()
+            or (data.get('payer_phone') or '').strip()
+            or (getattr(auth_user, 'phone_number', None) or '')
         )
+        # Réutiliser la fiche client existante (même email, sinon même téléphone)
+        # plutôt que d'en créer une à chaque réservation.
+        guest = (
+            Guest.objects.filter(hotel=b, email__iexact=email).first()
+            if email else None
+        )
+        if guest is None and guest_phone:
+            guest = Guest.objects.filter(hotel=b, phone=guest_phone).first()
+        if guest is None:
+            guest = Guest.objects.create(
+                hotel=b,
+                user=auth_user,
+                first_name=first,
+                last_name=last,
+                phone=guest_phone,
+                email=email,
+                notes=data.get('notes') or '',
+            )
+        else:
+            guest.first_name = first or guest.first_name
+            guest.last_name = last or guest.last_name
+            if guest_phone:
+                guest.phone = guest_phone
+            if email:
+                guest.email = email
+            if auth_user and not guest.user_id:
+                guest.user = auth_user
+            guest.save(update_fields=[
+                'first_name', 'last_name', 'phone', 'email', 'user',
+            ])
         res = Reservation.objects.create(
             reference=next_reference(b, 'RES'),
             hotel=b,
@@ -2342,7 +2584,8 @@ def public_book(request, hotel_id):
             special_requests=data.get('special_requests') or '',
             amount_per_night=amount,
             total_amount=total,
-            currency=rate.currency or getattr(getattr(b, 'hotel_profile', None), 'currency', None) or 'BIF',
+            extras=extras_snapshot,
+            currency=rate_currency,
             created_by=auth_user,
         )
         from .reservation_payment import apply_payment_snapshot
@@ -2378,6 +2621,8 @@ def public_book(request, hotel_id):
         'check_out_date': str(res.check_out_date),
         'hotel_name': b.name,
         'room_number': booking_room.number,
+        'extras': res.extras or [],
+        'extras_total': str(extras_total),
         'payment_status': res.payment_status,
         'payment_method': res.payment_method,
         'payment_token': res.payment_token,

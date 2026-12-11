@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, FileText, GraduationCap } from 'lucide-react';
 import { api } from '../shared/api';
 import BurundiPayPayerField from '../shared/components/BurundiPayPayerField';
+import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
 import { isValidBurundiPayPhone, normalizeBurundiPayPhone } from '../shared/components/burundiPayPhone';
 
 const PAY_LABEL = {
@@ -119,7 +120,7 @@ export default function EnrollmentDossier() {
         <h1 className="text-2xl font-extrabold">Mon dossier</h1>
       </div>
       {loading && <p className="text-sm text-ink-muted">Chargement…</p>}
-      {error && <p className="text-sm text-alert font-medium mb-3">{error}</p>}
+      <FormFeedback pending={sending} error={error} success={payMsg} className="mb-3" />
       {dossier && (
         <div className="bg-surface rounded-2xl border-2 border-accent p-5 sm:p-7 space-y-4 shadow-sm">
           <div>
@@ -178,7 +179,6 @@ export default function EnrollmentDossier() {
               </div>
             </div>
           )}
-          {payMsg && <p className="text-sm font-medium text-primary">{payMsg}</p>}
           {dossier.can_upload_complement && (
             <form onSubmit={upload} className="space-y-2 border-t border-accent/40 pt-3">
               <p className="text-sm font-extrabold">Déposer le complément demandé</p>
@@ -190,9 +190,9 @@ export default function EnrollmentDossier() {
                 required
               />
               <input type="file" required className="block w-full text-sm" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-              <button type="submit" disabled={sending} className="px-4 py-2 rounded-xl bg-primary text-surface font-bold border-2 border-accent disabled:opacity-50">
+              <FormSubmitButton busy={sending} busyLabel="Envoi…" className="px-4 py-2 rounded-xl bg-primary text-surface font-bold border-2 border-accent disabled:opacity-50">
                 Envoyer le complément
-              </button>
+              </FormSubmitButton>
             </form>
           )}
           {dossier.status === 'LISTE_ATTENTE' && (

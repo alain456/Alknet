@@ -284,6 +284,7 @@ REST_FRAMEWORK = {
         'auth_login': '5/min',
         'education_public': '30/min',
         'services_public': os.environ.get('THROTTLE_SERVICES_PUBLIC', '30/min'),
+        'hotel_booking': os.environ.get('THROTTLE_HOTEL_BOOKING', '20/hour'),
         'appointment_create': '20/hour',
         'business_registration': '3/hour',
         'burundipay': '10/min',
@@ -436,6 +437,9 @@ CELERY_ENABLE_UTC = True
 
 # Celery Beat pour les tâches périodiques
 CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
+
+# Expiration des demandes de réservation hôtel en attente impayées (heures)
+HOTEL_PENDING_EXPIRY_HOURS = int(os.environ.get('HOTEL_PENDING_EXPIRY_HOURS', '24'))
 
 # Résultats des tâches
 CELERY_RESULT_EXTENDED = True

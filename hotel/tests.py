@@ -6,18 +6,31 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from business_categories.models import BusinessCategory
 from businesses.models import Business, BusinessEmployee, BusinessRole
-from hotel.models import Guest, HotelProfile, HousekeepingTask, MaintenanceTicket, Reservation, Room, RoomType
+from hotel.models import Guest, HotelProfile, HousekeepingTask, MaintenanceTicket, RatePlan, Reservation, Room, RoomType
 from hotel.role_defaults import HOTEL_DEFAULT_ROLES
 from hotel.services import check_in_reservation, check_out_stay
 
 User = get_user_model()
 
 
+_LEGACY_ACTOR_MAP = {
+    'Propriétaire': 'Manager',
+    'Manager hôtel': 'Manager',
+    'Agent réservations': 'Réceptionniste',
+    'Gouvernante': 'Réceptionniste',
+    'Agent de ménage': 'Réceptionniste',
+    'Caissier': 'Réceptionniste',
+    'Maintenance': 'Réceptionniste',
+}
+
+
 def _role_perms(name):
+    name = _LEGACY_ACTOR_MAP.get(name, name)
     for spec in HOTEL_DEFAULT_ROLES:
         if spec['name'] == name:
             return list(spec['permissions']), spec['system_access_level']
@@ -207,21 +220,24 @@ class HotelHousekeepingCircuitTests(TestCase):
         gov_mails = [m for m in mail.outbox if self.gouvernante.email in m.to]
         self.assertTrue(gov_mails, 'La gouvernante doit être notifiée après résolution maintenance')
 
-    def test_agent_cannot_assign_or_mark_ready(self):
+    def test_outsider_cannot_assign_or_mark_ready(self):
         stay = self._in_house_stay()
         check_out_stay(stay, self.reception)
         task = HousekeepingTask.objects.filter(hotel=self.hotel, room=self.room).latest('created_at')
 
-        self.client.force_authenticate(self.agent)
+        outsider = User.objects.create_user(
+            email='outsider@hotel.test', password='pass', role='CUSTOMER',
+        )
+        self.client.force_authenticate(outsider)
         r = self.client.post(
             f'/api/v1/hotel/housekeeping/{task.id}/assign/',
             {'assigned_to': str(self.agent.id)},
             format='json',
         )
-        self.assertIn(r.status_code, (403, 401))
+        self.assertIn(r.status_code, (403, 401, 404))
 
         r = self.client.post(f'/api/v1/hotel/rooms/{self.room.id}/mark-ready/', {}, format='json')
-        self.assertEqual(r.status_code, 403)
+        self.assertIn(r.status_code, (403, 404))
 
     def test_resolve_rate_plan_auto_creates_from_base_price(self):
         from hotel.models import RatePlan
@@ -256,7 +272,7 @@ class HotelReservationReplyTests(TestCase):
             email='hotel-reply@test.bi',
         )
         HotelProfile.objects.get_or_create(business=self.hotel, defaults={'trade_name': 'Hôtel Reply'})
-        self.agent = self._staff('agent-res@hotel.test', 'Agent réservations', 'Agent résa')
+        self.agent = self._staff('agent-res@hotel.test', 'Réceptionniste', 'Agent résa')
         self.hk = self._staff('hk-reply@hotel.test', 'Agent de ménage', 'HK')
         self.room_type = RoomType.objects.create(
             hotel=self.hotel, name='Standard', base_price=Decimal('40000'),
@@ -318,18 +334,21 @@ class HotelReservationReplyTests(TestCase):
         self.assertIn('Hôtel Reply', self.reservation.special_requests)
         self.assertTrue(any(self.guest.email in m.to for m in mail.outbox))
 
-    def test_housekeeping_cannot_reply_without_permission(self):
-        self.client.force_authenticate(self.hk)
+    def test_outsider_cannot_reply_without_permission(self):
+        outsider = User.objects.create_user(
+            email='outsider-reply@hotel.test', password='pass', role='CUSTOMER',
+        )
+        self.client.force_authenticate(outsider)
         r = self.client.post(
             f'/api/v1/hotel/reservations/{self.reservation.id}/reply/',
             {'message': 'Non autorisé'},
             format='json',
         )
-        self.assertEqual(r.status_code, 403)
+        self.assertIn(r.status_code, (403, 404))
 
     def test_reply_permission_in_agent_defaults(self):
         from hotel.permission_catalog import expand_hotel_permissions
-        perms, _ = _role_perms('Agent réservations')
+        perms, _ = _role_perms('Réceptionniste')
         eff = expand_hotel_permissions(perms)
         self.assertIn('hotel.reservations.reply', eff)
 
@@ -361,9 +380,9 @@ class HotelDepartureReminderTests(TestCase):
             email='hotel-dep@test.bi',
         )
         HotelProfile.objects.get_or_create(business=self.hotel, defaults={'trade_name': 'Hôtel Départ'})
-        perms, level = _role_perms('Agent réservations')
+        perms, level = _role_perms('Réceptionniste')
         role = BusinessRole.objects.create(
-            business=self.hotel, name='Agent réservations',
+            business=self.hotel, name='Réceptionniste',
             system_access_level=level, permissions=perms,
         )
         self.agent = User.objects.create_user(
@@ -631,6 +650,229 @@ class HotelPublicBookAndTenantTests(TestCase):
         self.assertEqual(r.data.get('status') or r.data.get('reservation', {}).get('status'), 'PENDING')
         reservation = Reservation.objects.get(reference=r.data['reference'])
         self.assertEqual(reservation.room_id, self.room.id)
+
+    def test_public_book_rejects_past_check_in(self):
+        ci = date.today() - timedelta(days=1)
+        co = ci + timedelta(days=2)
+        r = self.client.post(
+            f'/api/v1/hotel/public/hotels/{self.hotel.id}/book/',
+            {
+                'room_type': str(self.room_type.id),
+                'room': str(self.room.id),
+                'check_in_date': str(ci),
+                'check_out_date': str(co),
+                'first_name': 'Past',
+                'last_name': 'Guest',
+                'email': 'past@guest.test',
+                'adults': 1,
+            },
+            format='json',
+        )
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertFalse(Reservation.objects.filter(hotel=self.hotel).exists())
+
+    def test_public_book_rejects_below_rate_min_nights(self):
+        rate = RatePlan.objects.create(
+            hotel=self.hotel, room_type=self.room_type, name='Week-end',
+            price_per_night=Decimal('80000'), min_nights=3, is_active=True,
+        )
+        ci = date.today() + timedelta(days=7)
+        co = ci + timedelta(days=1)
+        r = self.client.post(
+            f'/api/v1/hotel/public/hotels/{self.hotel.id}/book/',
+            {
+                'room_type': str(self.room_type.id),
+                'room': str(self.room.id),
+                'rate_plan': str(rate.id),
+                'check_in_date': str(ci),
+                'check_out_date': str(co),
+                'first_name': 'Short',
+                'last_name': 'Stay',
+                'email': 'short@guest.test',
+                'adults': 1,
+            },
+            format='json',
+        )
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertFalse(Reservation.objects.filter(hotel=self.hotel).exists())
+
+    def test_public_book_rejects_invalid_adults(self):
+        ci = date.today() + timedelta(days=7)
+        co = ci + timedelta(days=1)
+        r = self.client.post(
+            f'/api/v1/hotel/public/hotels/{self.hotel.id}/book/',
+            {
+                'room_type': str(self.room_type.id),
+                'room': str(self.room.id),
+                'check_in_date': str(ci),
+                'check_out_date': str(co),
+                'first_name': 'Bad',
+                'last_name': 'Count',
+                'email': 'bad@guest.test',
+                'adults': 'deux',
+            },
+            format='json',
+        )
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertFalse(Reservation.objects.filter(hotel=self.hotel).exists())
+
+    def test_public_book_requires_guest_email(self):
+        ci = date.today() + timedelta(days=9)
+        co = ci + timedelta(days=1)
+        r = self.client.post(
+            f'/api/v1/hotel/public/hotels/{self.hotel.id}/book/',
+            {
+                'room_type': str(self.room_type.id),
+                'room': str(self.room.id),
+                'check_in_date': str(ci),
+                'check_out_date': str(co),
+                'first_name': 'No',
+                'last_name': 'Mail',
+                'adults': 1,
+            },
+            format='json',
+        )
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertFalse(Reservation.objects.filter(hotel=self.hotel).exists())
+
+    def test_public_book_reuses_existing_guest(self):
+        def book(ci_offset, email):
+            ci = date.today() + timedelta(days=ci_offset)
+            co = ci + timedelta(days=1)
+            return self.client.post(
+                f'/api/v1/hotel/public/hotels/{self.hotel.id}/book/',
+                {
+                    'room_type': str(self.room_type.id),
+                    'room': str(self.room.id),
+                    'check_in_date': str(ci),
+                    'check_out_date': str(co),
+                    'first_name': 'Repeat',
+                    'last_name': 'Guest',
+                    'email': email,
+                    'phone': '79000002',
+                    'adults': 1,
+                },
+                format='json',
+            )
+
+        r1 = book(30, 'repeat@guest.test')
+        self.assertEqual(r1.status_code, 201, r1.content)
+        r2 = book(40, 'repeat@guest.test')
+        self.assertEqual(r2.status_code, 201, r2.content)
+        self.assertEqual(
+            Guest.objects.filter(hotel=self.hotel, email='repeat@guest.test').count(), 1,
+        )
+        res1 = Reservation.objects.get(reference=r1.data['reference'])
+        res2 = Reservation.objects.get(reference=r2.data['reference'])
+        self.assertEqual(res1.guest_id, res2.guest_id)
+
+    def test_available_rooms_future_includes_currently_occupied(self):
+        from hotel.services import available_rooms
+        self.room.operational_status = 'OCCUPIED'
+        self.room.housekeeping_status = 'READY'
+        self.room.save(update_fields=['operational_status', 'housekeeping_status'])
+
+        future_ci = date.today() + timedelta(days=3)
+        future = available_rooms(self.hotel, self.room_type.id, future_ci, future_ci + timedelta(days=1))
+        self.assertIn(self.room, list(future))
+
+        today = date.today()
+        immediate = available_rooms(self.hotel, self.room_type.id, today, today + timedelta(days=1))
+        self.assertNotIn(self.room, list(immediate))
+
+    def test_expire_unpaid_pending_reservations(self):
+        from hotel.tasks import expire_unpaid_pending_reservations
+
+        ci = date.today() + timedelta(days=14)
+        co = ci + timedelta(days=2)
+        r = self.client.post(
+            f'/api/v1/hotel/public/hotels/{self.hotel.id}/book/',
+            {
+                'room_type': str(self.room_type.id),
+                'room': str(self.room.id),
+                'check_in_date': str(ci),
+                'check_out_date': str(co),
+                'first_name': 'Old',
+                'last_name': 'Unpaid',
+                'email': 'old@guest.test',
+                'adults': 1,
+            },
+            format='json',
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        res = Reservation.objects.get(reference=r.data['reference'])
+        self.assertEqual(res.status, 'PENDING')
+        self.assertEqual(res.payment_status, 'UNPAID')
+
+        # Récente : pas expirée. Vieillie au-delà du délai : expirée.
+        expire_unpaid_pending_reservations()
+        res.refresh_from_db()
+        self.assertEqual(res.status, 'PENDING')
+        Reservation.objects.filter(pk=res.pk).update(
+            created_at=timezone.now() - timedelta(hours=25),
+        )
+        expire_unpaid_pending_reservations()
+        res.refresh_from_db()
+        self.assertEqual(res.status, 'EXPIRED')
+
+        # Le paiement d'une réservation expirée est refusé.
+        pay = self.client.post(
+            f'/api/v1/hotel/public/reservations/{res.id}/pay/',
+            {'payer_phone': '79000001', 'payment_token': res.payment_token},
+            format='json',
+        )
+        self.assertEqual(pay.status_code, 400, pay.content)
+        res.refresh_from_db()
+        self.assertNotEqual(res.payment_status, 'PAID')
+
+        # La chambre est libérée pour les mêmes dates.
+        r2 = self.client.post(
+            f'/api/v1/hotel/public/hotels/{self.hotel.id}/book/',
+            {
+                'room_type': str(self.room_type.id),
+                'room': str(self.room.id),
+                'check_in_date': str(ci),
+                'check_out_date': str(co),
+                'first_name': 'New',
+                'last_name': 'Guest',
+                'email': 'new@guest.test',
+                'adults': 1,
+            },
+            format='json',
+        )
+        self.assertEqual(r2.status_code, 201, r2.content)
+
+    def test_public_book_throttled(self):
+        from unittest.mock import patch
+
+        from django.core.cache import cache
+
+        from config.throttling import HotelBookingThrottle
+
+        cache.clear()
+
+        def book(ci_offset, email):
+            ci = date.today() + timedelta(days=ci_offset)
+            co = ci + timedelta(days=1)
+            return self.client.post(
+                f'/api/v1/hotel/public/hotels/{self.hotel.id}/book/',
+                {
+                    'room_type': str(self.room_type.id),
+                    'room': str(self.room.id),
+                    'check_in_date': str(ci),
+                    'check_out_date': str(co),
+                    'first_name': 'Throttle',
+                    'last_name': 'Guest',
+                    'email': email,
+                    'adults': 1,
+                },
+                format='json',
+            )
+
+        with patch.object(HotelBookingThrottle, 'get_rate', return_value='2/hour'):
+            self.assertEqual(book(50, 't1@guest.test').status_code, 201)
+            self.assertEqual(book(55, 't2@guest.test').status_code, 201)
+            self.assertEqual(book(60, 't3@guest.test').status_code, 429)
 
     def test_public_hotel_detail_exposes_individual_room_listing(self):
         self.room.description = 'Chambre avec vue sur le lac.'
@@ -912,10 +1154,10 @@ class HotelReservationRefuseMotifTests(TestCase):
                 ),
             },
         )
-        perms, level = _role_perms('Agent réservations')
+        perms, level = _role_perms('Réceptionniste')
         role = BusinessRole.objects.create(
             business=self.hotel,
-            name='Agent réservations',
+            name='Réceptionniste',
             system_access_level=level,
             permissions=perms,
         )
@@ -1008,10 +1250,10 @@ class HotelReservationRefundThenRefuseTests(TestCase):
             email='hotel-refund@test.bi',
         )
         HotelProfile.objects.get_or_create(business=self.hotel, defaults={'trade_name': 'Hôtel Refund'})
-        perms, level = _role_perms('Agent réservations')
+        perms, level = _role_perms('Réceptionniste')
         role = BusinessRole.objects.create(
             business=self.hotel,
-            name='Agent réservations',
+            name='Réceptionniste',
             system_access_level=level,
             permissions=perms,
         )
@@ -1115,10 +1357,10 @@ class HotelReservationNoShowTests(TestCase):
             email='hotel-noshow@test.bi',
         )
         HotelProfile.objects.get_or_create(business=self.hotel, defaults={'trade_name': 'Hôtel NoShow'})
-        perms, level = _role_perms('Agent réservations')
+        perms, level = _role_perms('Réceptionniste')
         role = BusinessRole.objects.create(
             business=self.hotel,
-            name='Agent réservations',
+            name='Réceptionniste',
             system_access_level=level,
             permissions=perms,
         )
