@@ -48,8 +48,23 @@ function isHotelTourismChild(cat, all = []) {
   return /tourisme/.test(blob) && /h[oô]tellerie|hotellerie/.test(blob);
 }
 
+function isRestaurantRootCategory(cat, all = []) {
+  if (!cat || cat.parent) return false;
+  if (categoryModule(cat, all) === 'restaurant') return true;
+  return (cat.slug || '').toLowerCase() === 'restauration';
+}
+
+function isRestaurantChildCategory(cat, all = []) {
+  if (!cat?.parent) return false;
+  const parent = all.find((row) => String(row.id) === String(cat.parent));
+  if (parent) return isRestaurantRootCategory(parent, all);
+  return (cat.module || '').toLowerCase() === 'restaurant';
+}
+
 function needsActivityChild(cat, all = []) {
-  return isServicesRootCategory(cat, all) || isHotelTourismRootCategory(cat);
+  return isServicesRootCategory(cat, all)
+    || isHotelTourismRootCategory(cat)
+    || isRestaurantRootCategory(cat, all);
 }
 
 export { readImageAsDataUrl } from '../imageUpload';
@@ -134,7 +149,10 @@ export function validateBusinessRegistrationForm(formData, categories, {
     return 'Services : choisissez la catégorie de votre activité parmi celles proposées.';
   }
   if (isHotelTourismRootCategory(selectedSchool) && !formData.service_category_id) {
-    return 'Hôtellerie et tourisme : précisez Hôtel, restaurant, bar, café ou traiteur.';
+    return 'Hôtellerie et tourisme : précisez hôtel, lodge ou guest house.';
+  }
+  if (isRestaurantRootCategory(selectedSchool, categories) && !formData.service_category_id) {
+    return 'Restauration : précisez restaurant, café, bar ou traiteur.';
   }
   if ((selectedSchool?.slug || '') === 'ecole') {
     const tracks = formData.school_tracks || {};
@@ -231,10 +249,12 @@ export default function BusinessRegistrationForm({
   const sectorCategory = categories.find((cat) => String(cat.id) === String(sectorSelectValue));
   const isServicesRoot = isServicesRootCategory(sectorCategory, categories);
   const isHotelTourismRoot = isHotelTourismRootCategory(sectorCategory);
+  const isRestaurantRoot = isRestaurantRootCategory(sectorCategory, categories);
   const needsChild = needsActivityChild(sectorCategory, categories);
   const primaryCategoryChoices = categories.filter((cat) => (
     !(isServicesCategory(cat, categories) && cat.parent)
     && !isHotelTourismChild(cat, categories)
+    && !isRestaurantChildCategory(cat, categories)
   ));
   const serviceCategoryChoices = categories.filter((cat) => (
     cat.parent
@@ -248,7 +268,9 @@ export default function BusinessRegistrationForm({
         ? isServicesCategory(cat, categories)
         : isHotelTourismRoot
           ? isHotelTourismChild(cat, categories)
-          : false
+          : isRestaurantRoot
+            ? isRestaurantChildCategory(cat, categories)
+            : false
     )
   ));
   const secondaryParents = parentCategories.filter((parent) => !isServicesRootCategory(parent, categories));
@@ -459,7 +481,7 @@ export default function BusinessRegistrationForm({
         {needsChild && (
           <div className="mb-4 space-y-2 p-4 rounded-xl border-2 border-accent bg-primary/5">
             <label className="block text-sm sm:text-base font-bold text-ink mb-1.5">
-              {isHotelTourismRoot ? 'Type d’établissement *' : 'Catégorie de votre service *'}
+              {(isHotelTourismRoot || isRestaurantRoot) ? 'Type d’établissement *' : 'Catégorie de votre service *'}
             </label>
             <select
               required
@@ -468,7 +490,7 @@ export default function BusinessRegistrationForm({
               className={`${fieldClass} font-semibold`}
             >
               <option value="" disabled>
-                {isHotelTourismRoot ? '-- Hôtel, restaurant, bar, café ou traiteur --' : '-- Choisir votre catégorie --'}
+                {isHotelTourismRoot ? '-- Hôtel, lodge, guest house --' : isRestaurantRoot ? '-- Restaurant, café, bar ou traiteur --' : '-- Choisir votre catégorie --'}
               </option>
               {serviceCategoryChoices.map((cat) => (
                 <option key={cat.id} value={cat.id}>{cat.name}</option>
@@ -476,8 +498,10 @@ export default function BusinessRegistrationForm({
             </select>
             <p className="text-sm text-ink-muted">
               {isHotelTourismRoot
-                ? 'Hôtel : chambres et séjours. Restaurant, bar, café ou traiteur : menu et réservation de table.'
-                : 'Ces catégories sont préparées par Isoko Hub. Vous choisissez la vôtre, puis vous gérez vos offres dans l’espace prestataire.'}
+                ? 'Hôtel, lodge, guest house : chambres et séjours.'
+                : isRestaurantRoot
+                  ? 'Restaurant, café, bar ou traiteur : menu, commande et réservation de table.'
+                  : 'Ces catégories sont préparées par Isoko Hub. Vous choisissez la vôtre, puis vous gérez vos offres dans l’espace prestataire.'}
             </p>
           </div>
         )}

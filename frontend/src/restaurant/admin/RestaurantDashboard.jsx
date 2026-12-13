@@ -33,35 +33,25 @@ export default function RestaurantDashboard() {
 
   const recent = listOf(stats.recent);
 
-  // Compter les statuts pour les badges
-  const statusCounts = {
-    pending: 0,
-    confirmed: 0,
-    refused: 0,
-    cancelled: 0,
-  };
-  recent.forEach((row) => {
-    const status = row.status || 'PENDING';
-    if (status in statusCounts) statusCounts[status] += 1;
-  });
-
   return (
     <RestaurantPage
       title={stats.name || 'Espace restauration'}
-      subtitle="Menu, tables et demandes de réservation — gestion restaurant, café, bar, traiteur"
+      subtitle="Menu, commandes, tables et demandes de réservation — gestion restaurant, café, bar, traiteur"
       className="admin-dashboard-theme min-h-screen bg-white dark:bg-gray-900"
     >
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <Link to="/restaurant/bookings">
-          <StatCard label="Demandes en attente" value={statusCounts.pending} />
+          <StatCard label="Demandes en attente" value={stats.pending_bookings ?? 0} />
         </Link>
         <Link to="/restaurant/bookings">
-          <StatCard label="Confirmées (7 j)" value={statusCounts.confirmed} />
+          <StatCard label="Confirmées (7 j)" value={stats.upcoming_week ?? 0} />
         </Link>
         <Link to="/restaurant/menu">
           <StatCard label="Plats au menu" value={stats.menu_items ?? 0} />
         </Link>
-        <StatCard label="Réservations du jour" value={stats.today_covers ?? 0} />
+        <Link to="/restaurant/orders">
+          <StatCard label="Commandes en attente" value={stats.pending_orders ?? 0} />
+        </Link>
       </div>
       <Panel>
         <div className="flex items-center justify-between gap-2 mb-3">

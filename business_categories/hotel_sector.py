@@ -1,15 +1,23 @@
-"""Une seule racine publique : Hôtellerie et tourisme (hôtels + restauration)."""
+"""Racine publique « Hôtellerie et tourisme » (hébergements).
+
+La restauration (restaurant, café, bar, traiteur) a son propre secteur
+racine « Restauration » (migration 0011) ; cette racine ne couvre plus
+que les hébergements et les activités de tourisme.
+"""
 
 KEEP_SLUG = 'hotellerie-et-tourisme'
 KEEP_NAME = 'Hôtellerie et tourisme'
 KEEP_DESCRIPTION = (
-    'Hôtels, lodges, guest houses, restaurants, bars, cafés et traiteurs.'
+    'Hôtels, lodges, guest houses et activités de tourisme.'
 )
 KEEP_ICON = 'Hotel'
 DROP_SLUGS = ('hotellerie-restauration',)
 DROP_NAMES = ('Hôtellerie & Restauration', 'Hotellerie & Restauration')
 CHOOSE_ESTABLISHMENT_ERROR = (
-    'Précisez le type d’établissement : Hôtel, restaurant, bar, café ou traiteur.'
+    'Précisez le type d’établissement : hôtel, lodge, guest house ou autre hébergement.'
+)
+CHOOSE_FOOD_ERROR = (
+    'Précisez le type d’établissement : restaurant, café, bar ou traiteur.'
 )
 
 

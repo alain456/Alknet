@@ -564,6 +564,7 @@ export default function BusinessLayout() {
       items: [
         { name: 'Mon établissement', icon: Store, path: '/restaurant/company', perm: 'restaurant.company.view' },
         { name: 'Menu', icon: Utensils, path: '/restaurant/menu', perm: 'restaurant.menu.view', badgeKey: 'menuItems' },
+        { name: 'Commandes', icon: ShoppingCart, path: '/restaurant/orders', anyPerm: ['restaurant.orders.view', 'restaurant.menu.view', 'restaurant.reservations.view'] },
         { name: 'Réservations', icon: Calendar, path: '/restaurant/bookings', perm: 'restaurant.reservations.view', badgeKey: 'reservationRequests' },
       ],
     },

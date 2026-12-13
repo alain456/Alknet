@@ -285,6 +285,7 @@ REST_FRAMEWORK = {
         'education_public': '30/min',
         'services_public': os.environ.get('THROTTLE_SERVICES_PUBLIC', '30/min'),
         'hotel_booking': os.environ.get('THROTTLE_HOTEL_BOOKING', '20/hour'),
+        'restaurant_booking': os.environ.get('THROTTLE_RESTAURANT_BOOKING', '30/hour'),
         'appointment_create': '20/hour',
         'business_registration': '3/hour',
         'burundipay': '10/min',

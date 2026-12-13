@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, LayoutGrid, Type, Plus, X, Building2, Pill, Stethoscope, Hotel, Store, Laptop, HardHat, Sprout, Car, GraduationCap, Briefcase, ChevronRight, Edit, Trash2, FolderPlus, List, Layers, Tag, Eye, EyeOff } from 'lucide-react';
+import { Search, LayoutGrid, Type, Plus, X, Building2, Pill, Stethoscope, Hotel, Store, Laptop, HardHat, Sprout, Car, GraduationCap, Briefcase, Utensils, ChevronRight, Edit, Trash2, FolderPlus, List, Layers, Tag, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api, { invalidateApiCache } from '../shared/api';
 import { FormFeedback, FormSubmitButton } from '../shared/components/FormState';
@@ -228,6 +228,7 @@ export default function AdminCategoriesPage() {
       case 'Car': return <Car className="w-4 h-4 text-green-700 dark:text-green-100" />;
       case 'GraduationCap': return <GraduationCap className="w-4 h-4 text-green-700 dark:text-green-100" />;
       case 'Briefcase': return <Briefcase className="w-4 h-4 text-green-700 dark:text-green-100" />;
+      case 'Utensils': return <Utensils className="w-4 h-4 text-green-700 dark:text-green-100" />;
       default: return <LayoutGrid className="w-4 h-4 text-green-700 dark:text-green-100" />;
     }
   };
@@ -708,6 +709,7 @@ export default function AdminCategoriesPage() {
                   <option value="Car">Car (Transport)</option>
                   <option value="GraduationCap">GraduationCap (Éducation)</option>
                   <option value="Briefcase">Briefcase (Services)</option>
+                  <option value="Utensils">Utensils (Restauration)</option>
                 </select>
               </div>
 

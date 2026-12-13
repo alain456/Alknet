@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from decimal import Decimal
 
@@ -36,6 +37,9 @@ class RestaurantProfile(models.Model):
     cuisine_type = models.CharField(max_length=120, blank=True, default='')
     seats = models.PositiveSmallIntegerField(null=True, blank=True)
     opening_hours = models.CharField(max_length=255, blank=True, default='')
+    # Horaires structurés par jour : {"mon": {"open": "11:00", "close": "23:00"}, ...}
+    # Jour absent = fermé ce jour-là. Vide = horaires libres (texte ci-dessus).
+    opening_hours_structured = models.JSONField(default=dict, blank=True)
     description = models.TextField(blank=True, default='')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='ACTIVE')
     takeaway = models.BooleanField(default=False)
@@ -72,6 +76,8 @@ class MenuItem(models.Model):
     section = models.CharField(max_length=20, choices=SECTIONS, default='plats')
     price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
     currency = models.CharField(max_length=10, default='BIF')
+    image = models.CharField(max_length=500, blank=True, default='')
+    tags = models.JSONField(default=list, blank=True)
     is_available = models.BooleanField(default=True)
     sort_order = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
@@ -123,3 +129,91 @@ class TableBooking(models.Model):
 
     def __str__(self):
         return f'{self.guest_name} · {self.booked_for}'
+
+
+class RestaurantOrder(models.Model):
+    """Commande en ligne (à emporter / livraison) payée via BurundiPay."""
+
+    STATUS_CHOICES = (
+        ('PENDING', 'En attente'),
+        ('CONFIRMED', 'Confirmée'),
+        ('REFUSED', 'Refusée'),
+        ('CANCELLED', 'Annulée'),
+        ('FULFILLED', 'Terminée'),
+    )
+    FULFILLMENT_CHOICES = (
+        ('TAKEAWAY', 'À emporter'),
+        ('DELIVERY', 'Livraison'),
+    )
+    PAYMENT_STATUS_CHOICES = (
+        ('UNPAID', 'Non payé'),
+        ('AWAITING_PIN', 'PIN en attente'),
+        ('PAID', 'Payé'),
+        ('FAILED', 'Échec'),
+        ('WAIVED', 'Exonéré'),
+    )
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    restaurant = models.ForeignKey(
+        Business, on_delete=models.CASCADE, related_name='restaurant_orders',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='restaurant_orders',
+    )
+    reference = models.CharField(max_length=40, unique=True, blank=True, default='')
+    guest_name = models.CharField(max_length=160)
+    guest_phone = models.CharField(max_length=50, blank=True, default='')
+    guest_email = models.EmailField(blank=True, default='')
+    # Instantané serveur : [{menu_item, name, price, quantity, line_total}]
+    items = models.JSONField(default=list, blank=True)
+    total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal('0'))
+    currency = models.CharField(max_length=10, default='BIF')
+    fulfillment = models.CharField(
+        max_length=20, choices=FULFILLMENT_CHOICES, default='TAKEAWAY',
+    )
+    delivery_address = models.CharField(max_length=255, blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING')
+    payment_status = models.CharField(
+        max_length=20, choices=PAYMENT_STATUS_CHOICES, default='UNPAID',
+    )
+    payment_token = models.CharField(max_length=64, blank=True, default='')
+    payer_phone = models.CharField(max_length=20, blank=True, default='')
+    payment_provider_reference = models.CharField(max_length=120, blank=True, default='')
+    payment_note = models.CharField(max_length=255, blank=True, default='')
+    paid_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['restaurant', 'status']),
+            models.Index(fields=['restaurant', 'created_at']),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self.payment_token:
+            self.payment_token = secrets.token_urlsafe(36)[:48]
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.reference or f'Commande {self.pk}'
+
+
+def next_order_reference(restaurant):
+    year = timezone.now().year
+    pattern = f'CMD-{year}-'
+    last = (
+        RestaurantOrder.objects.filter(
+            restaurant=restaurant, reference__startswith=pattern,
+        ).order_by('-reference').values_list('reference', flat=True).first()
+    )
+    seq = 1
+    if last:
+        try:
+            seq = int(str(last).rsplit('-', 1)[-1]) + 1
+        except (TypeError, ValueError):
+            seq = 1
+    return f'{pattern}{seq:06d}'

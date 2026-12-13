@@ -15,8 +15,16 @@ const blank = {
   description: '',
   section: 'plats',
   price: '',
+  image: '',
+  tags: [],
   is_available: true,
 };
+
+const TAG_OPTIONS = [
+  { value: 'vegetarian', label: 'Végétarien' },
+  { value: 'spicy', label: 'Épicé' },
+  { value: 'gluten_free', label: 'Sans gluten' },
+];
 
 export default function RestaurantMenu() {
   const [items, setItems] = useState([]);
@@ -64,8 +72,19 @@ export default function RestaurantMenu() {
       description: row.description || '',
       section: row.section || 'plats',
       price: row.price ?? '',
+      image: row.image || '',
+      tags: Array.isArray(row.tags) ? row.tags : [],
       is_available: row.is_available !== false,
     });
+  };
+
+  const toggleTag = (value) => {
+    setForm((prev) => ({
+      ...prev,
+      tags: prev.tags.includes(value)
+        ? prev.tags.filter((t) => t !== value)
+        : [...prev.tags, value],
+    }));
   };
 
   const remove = async (id) => {
@@ -97,6 +116,21 @@ export default function RestaurantMenu() {
             Description
             <input className={`${fieldClass} mt-1`} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </label>
+          <label className="sm:col-span-2 block text-sm font-bold text-ink">
+            Photo du plat (URL)
+            <input className={`${fieldClass} mt-1`} placeholder="https://…" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} />
+          </label>
+          <fieldset className="sm:col-span-2">
+            <legend className="text-sm font-bold text-ink mb-1">Étiquettes</legend>
+            <div className="flex flex-wrap gap-3">
+              {TAG_OPTIONS.map((tag) => (
+                <label key={tag.value} className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+                  <input type="checkbox" checked={form.tags.includes(tag.value)} onChange={() => toggleTag(tag.value)} />
+                  {tag.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <label className="block text-sm font-bold text-ink">
             Prix (BIF)
             <input type="number" min="0" className={`${fieldClass} mt-1`} value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
@@ -131,6 +165,7 @@ export default function RestaurantMenu() {
                     {' · '}
                     {Number(row.price || 0).toLocaleString('fr-FR')} {row.currency || 'BIF'}
                     {row.is_available ? '' : ' · indisponible'}
+                    {(row.tags || []).length ? ` · ${(row.tags || []).join(', ')}` : ''}
                   </p>
                 </div>
                 <div className="flex gap-2">

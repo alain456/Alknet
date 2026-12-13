@@ -147,3 +147,78 @@ def notify_reservation_rejected(booking, reason: str = '') -> dict:
     result = _send(booking, subject=f'[Isoko Hub] Réservation {getattr(booking, "reference", "")} refusée', body=body)
     result['type'] = 'RESERVATION_REJECTED'
     return result
+
+
+def _send_mail_to(recipient: str, subject: str, body: str) -> dict:
+    recipient = (recipient or '').strip()
+    if not recipient:
+        return {'ok': False, 'sent': False, 'error': 'Aucune adresse email.', 'recipient': ''}
+    from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', '') or 'info.isokohub@gmail.com'
+    try:
+        send_mail(
+            subject=subject, message=body, from_email=from_email,
+            recipient_list=[recipient], fail_silently=False,
+        )
+        return {'ok': True, 'sent': True, 'error': '', 'recipient': recipient}
+    except Exception:
+        logger.exception('Email commande restaurant échoué')
+        return {'ok': False, 'sent': False, 'error': 'Échec envoi email.', 'recipient': recipient}
+
+
+def _order_lines(order) -> str:
+    lines = []
+    for item in order.items or []:
+        qty = item.get('quantity', 1)
+        name = item.get('name', '')
+        total = item.get('line_total', '')
+        lines.append(f'  - {qty} × {name} : {total} {order.currency}')
+    return '\n'.join(lines)
+
+
+def notify_order_requested(order) -> dict:
+    """Email au client (si email) et à l'établissement (nouvelle commande)."""
+    restaurant = order.restaurant
+    profile = getattr(restaurant, 'restaurant_profile', None) if restaurant else None
+    trade = (getattr(profile, 'trade_name', '') or '').strip() if profile else ''
+    restaurant_name = trade or getattr(restaurant, 'name', '')
+    mode = 'Livraison' if order.fulfillment == 'DELIVERY' else 'À emporter'
+    body = (
+        f'Bonjour,\n\n'
+        f'Nouvelle commande {order.reference} ({mode}) chez {restaurant_name}.\n\n'
+        f'Articles :\n{_order_lines(order)}\n'
+        f'Total : {order.total_amount} {order.currency}\n'
+        f'Client : {order.guest_name} — {order.guest_phone or order.guest_email}\n'
+        + (f'Adresse : {order.delivery_address}\n' if order.delivery_address else '')
+        + (f'Note : {order.notes}\n' if order.notes else '')
+        + f'\nPaiement : {order.get_payment_status_display()}\n'
+        f'— Isoko Hub\n'
+    )
+    subject = f'[Isoko Hub] Nouvelle commande {order.reference} — {restaurant_name}'
+    guest_email = (order.guest_email or '').strip()
+    if not guest_email and getattr(order, 'user', None):
+        guest_email = (order.user.email or '').strip()
+    guest_result = _send_mail_to(guest_email, subject, body) if guest_email else {
+        'ok': False, 'sent': False, 'error': 'Pas d’email client.', 'recipient': '',
+    }
+    resto_result = _send_mail_to(
+        getattr(restaurant, 'email', ''), subject, body,
+    )
+    return {'guest': guest_result, 'restaurant': resto_result, 'type': 'ORDER_REQUESTED'}
+
+
+def notify_order_status(order) -> dict:
+    guest_email = (order.guest_email or '').strip()
+    if not guest_email and getattr(order, 'user', None):
+        guest_email = (order.user.email or '').strip()
+    labels = dict(order.STATUS_CHOICES)
+    body = (
+        f'Bonjour {order.guest_name},\n\n'
+        f'Votre commande {order.reference} est {labels.get(order.status, order.status)}.\n'
+        f'Total : {order.total_amount} {order.currency} — Paiement : {order.get_payment_status_display()}\n\n'
+        f'— Isoko Hub\n'
+    )
+    result = _send_mail_to(
+        guest_email, f'[Isoko Hub] Commande {order.reference} : {labels.get(order.status, order.status)}', body,
+    )
+    result['type'] = 'ORDER_STATUS'
+    return result

@@ -48,9 +48,18 @@ class Command(BaseCommand):
                 "module": ModuleKey.HOTEL,
                 "children": [
                     {"name": "Hôtel", "icon": "Hotel", "module": ModuleKey.HOTEL, "description": "Hébergement touristique et hôtelier."},
-                    {"name": "Restaurant", "icon": "Store", "module": ModuleKey.RESTAURANT, "description": "Restauration sur place et à emporter."},
-                    {"name": "Bar", "icon": "Store", "module": ModuleKey.RESTAURANT, "description": "Débit de boissons et animation."},
-                    {"name": "Café", "icon": "Store", "module": ModuleKey.RESTAURANT, "description": "Salon de thé, café et rafraîchissements."},
+                ]
+            },
+            {
+                "name": "Restauration",
+                "slug": "restauration",
+                "icon": "Utensils",
+                "description": "Restaurants, cafés, bars et traiteurs : menu et réservation de table.",
+                "module": ModuleKey.RESTAURANT,
+                "children": [
+                    {"name": "Restaurant", "icon": "Utensils", "module": ModuleKey.RESTAURANT, "description": "Restauration sur place et à emporter."},
+                    {"name": "Bar", "icon": "Utensils", "module": ModuleKey.RESTAURANT, "description": "Débit de boissons et animation."},
+                    {"name": "Café", "icon": "Utensils", "module": ModuleKey.RESTAURANT, "description": "Salon de thé, café et rafraîchissements."},
                     {"name": "Traiteur", "icon": "ShoppingBag", "module": ModuleKey.RESTAURANT, "description": "Organisation de réceptions et repas d'événements."}
                 ]
             },

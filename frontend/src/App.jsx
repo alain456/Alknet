@@ -87,6 +87,7 @@ const RestaurantDashboard = lazyPage(() => load_restaurant().then((m) => ({ defa
 const RestaurantCompany = lazyPage(() => load_restaurant().then((m) => ({ default: m.RestaurantCompany })));
 const RestaurantMenu = lazyPage(() => load_restaurant().then((m) => ({ default: m.RestaurantMenu })));
 const RestaurantBookings = lazyPage(() => load_restaurant().then((m) => ({ default: m.RestaurantBookings })));
+const RestaurantOrders = lazyPage(() => load_restaurant().then((m) => ({ default: m.RestaurantOrders })));
 const PublicRestaurants = lazyPage(() => load_restaurant().then((m) => ({ default: m.PublicRestaurants })));
 const PublicRestaurant = lazyPage(() => load_restaurant().then((m) => ({ default: m.PublicRestaurant })));
 const load_account = () => import('./zones/account.js');
@@ -403,6 +404,7 @@ function App() {
               <Route path="company" element={<RestaurantCompany />} />
               <Route path="menu" element={<RestaurantMenu />} />
               <Route path="bookings" element={<RestaurantBookings />} />
+              <Route path="orders" element={<RestaurantOrders />} />
               <Route path="employees" element={<Navigate to="/restaurant/dashboard" replace />} />
               <Route path="settings" element={<Navigate to="/business/settings" replace />} />
               <Route path="subscription" element={<BusinessSubscriptionPage />} />

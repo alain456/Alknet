@@ -22,11 +22,29 @@ def is_food_service_category(category):
     return slug in FOOD_EXACT or name in FOOD_EXACT
 
 
+def is_restaurant_root(category):
+    """Racine « Restauration » : on ne s'inscrit pas dessus, il faut une sous-catégorie."""
+    if not category or getattr(category, 'parent_id', None):
+        return False
+    return (getattr(category, 'module', '') or '') == 'restaurant'
+
+
+FOOD_SLUGS = frozenset({'restaurant', 'resto', 'cafe', 'café', 'bar', 'traiteur'})
+
+
 def is_restaurant_business(business):
-    """Établissement de restauration (fiche /restaurants), pas un hôtel."""
+    """Établissement de restauration (fiche /restaurants), pas un hôtel.
+
+    Source de vérité unique : le ``module`` de la catégorie principale
+    (« restaurant »), avec repli sur le slug pour les catégories legacy
+    créées avant l'attribution du module. La détection par mots-clés du
+    nom est réservée à la création de catégorie (héritage du module).
+    """
     if not business:
         return False
     category = getattr(business, 'primary_category', None) or getattr(business, 'category', None)
-    if is_food_service_category(category):
+    if not category:
+        return False
+    if (getattr(category, 'module', '') or '') == 'restaurant':
         return True
-    return (getattr(category, 'module', '') or '') == 'restaurant'
+    return (getattr(category, 'slug', '') or '').lower() in FOOD_SLUGS

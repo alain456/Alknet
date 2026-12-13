@@ -56,9 +56,12 @@ def resolve_registration_category(primary_cat):
         return None, HIDDEN_CATEGORY_ERROR
     if is_services_root(primary_cat):
         return None, CHOOSE_CATEGORY_ERROR
-    from .hotel_sector import CHOOSE_ESTABLISHMENT_ERROR, is_hotel_tourism_root
+    from .food_service import is_restaurant_root
+    from .hotel_sector import CHOOSE_ESTABLISHMENT_ERROR, CHOOSE_FOOD_ERROR, is_hotel_tourism_root
     if is_hotel_tourism_root(primary_cat):
         return None, CHOOSE_ESTABLISHMENT_ERROR
+    if is_restaurant_root(primary_cat):
+        return None, CHOOSE_FOOD_ERROR
     return primary_cat, None
 
 

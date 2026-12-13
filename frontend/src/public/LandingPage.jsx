@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Search, Briefcase, MapPin, Building2, Store, Stethoscope, Laptop, HardHat,
   Sprout, Car, GraduationCap, Heart, Gavel, ShoppingBag, ShieldCheck,
-  CheckCircle2, HeartPulse, ChevronLeft, ChevronRight, User, Pill, Hotel,
+  CheckCircle2, HeartPulse, ChevronLeft, ChevronRight, User, Pill, Hotel, Utensils,
 } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../shared/api';
@@ -15,7 +15,6 @@ const HEALTH_TERMS = ['santé', 'sante', 'health', 'hôpital', 'hopital', 'clini
 const EDUCATION_TERMS = ['éducation', 'education', 'école', 'ecole', 'universit', 'formation', 'enseignement', 'scolarité', 'scolarite'];
 
 const LANDING_SERVICES = { id: 'landing-services', name: 'Services', module: 'services' };
-const LANDING_RESTAURANTS = { id: 'landing-restaurants', name: 'Restaurants & cafés', module: 'restaurant' };
 
 const categoryModuleKey = (c) => {
   const module = String(c?.module || '').toLowerCase();
@@ -59,7 +58,7 @@ const ICON_MAP = {
 // l'écran Admin → Secteurs & Catégories) : priorité sur le mapping par nom.
 const ICON_BY_FIELD = {
   Building2, Pill, Stethoscope, Hotel, Store, Laptop, HardHat,
-  Sprout, Car, GraduationCap, Briefcase,
+  Sprout, Car, GraduationCap, Briefcase, Utensils,
 };
 
 function categoryIcon(cat) {
@@ -134,9 +133,9 @@ export default function LandingPage() {
         const [bData, sData, cData, dData] = await Promise.all([
           api.get('businesses/').catch(() => []),
           api.get('services/').catch(() => []),
-          // Éducation et Hôtellerie restent visibles même sans fiche inscrite.
+          // Éducation, Hôtellerie et Restauration restent visibles même sans fiche inscrite.
           // Les racines Services sont remplacées par une puce « Services » → /services.
-          api.get('business-categories/?used=1&parents_only=1&modules=education,hotel').catch(() => []),
+          api.get('business-categories/?used=1&parents_only=1&modules=education,hotel,restaurant').catch(() => []),
           api.get('hospital/doctors/?public=true').catch(() => []),
         ]);
 
@@ -144,7 +143,6 @@ export default function LandingPage() {
         setAllServices(normalizeList(sData));
         setCategories([
           ...normalizeList(cData).filter((cat) => categoryModuleKey(cat) !== 'services'),
-          LANDING_RESTAURANTS,
           LANDING_SERVICES,
         ]);
         setProfessionals(normalizeList(dData).slice(0, 4));

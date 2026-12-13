@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Search, Utensils } from 'lucide-react';
+import { Clock, MapPin, Search, ShoppingBag, Truck, Users, Utensils } from 'lucide-react';
 import restaurantService, { listOf } from '../restaurantService';
 
 const KINDS = [
@@ -12,6 +12,8 @@ const KINDS = [
 ];
 
 const emptyFilters = { q: '', destination: '', venue_kind: '' };
+
+const PRICE_LABELS = { '1': 'Abordable', '2': 'Moyen', '3': 'Élevé' };
 
 const fieldClass =
   'w-full px-3 py-2.5 text-sm bg-surface border-0 outline-none text-ink font-medium placeholder:text-ink-muted/70';
@@ -70,7 +72,7 @@ export default function PublicRestaurants() {
                   <span className="block text-[11px] font-bold uppercase tracking-wide text-ink-muted">Recherche</span>
                   <input
                     className={fieldClass}
-                    placeholder="Nom, cuisine…"
+                    placeholder="Nom, cuisine, plat…"
                     value={filters.q}
                     onChange={(e) => setFilters({ ...filters, q: e.target.value })}
                   />
@@ -120,24 +122,60 @@ export default function PublicRestaurants() {
             <Link
               key={row.id}
               to={`/restaurants/${row.id}`}
-              className="bg-white rounded-2xl p-5 hover:shadow-xl transition space-y-3"
+              className="bg-white rounded-2xl overflow-hidden hover:shadow-xl transition"
             >
-              <div className="flex items-center gap-3 mb-3">
-                <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-amber-500 to-emerald-500 flex items-center justify-center">
-                  <Utensils className="w-6 h-6 text-white" />
-                </div>
+              <div className="relative h-40 bg-gray-100">
+                {(row.gallery || [])[0] || row.logo ? (
+                  <img
+                    src={(row.gallery || [])[0] || row.logo}
+                    alt={row.trade_name || row.name}
+                    className="absolute inset-0 w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-amber-500 to-emerald-500">
+                    <Utensils className="w-10 h-10 text-white" />
+                  </div>
+                )}
+                {row.open_now === true && (
+                  <span className="absolute left-3 top-3 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white">
+                    Ouvert
+                  </span>
+                )}
+                {row.open_now === false && (
+                  <span className="absolute left-3 top-3 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white">
+                    Fermé
+                  </span>
+                )}
+              </div>
+              <div className="p-5 space-y-2">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wide text-accent">
                     {row.venue_kind_label || 'Restaurant'}
+                    {PRICE_LABELS[String(row.price_range || '')] ? ` · ${PRICE_LABELS[String(row.price_range)]}` : ''}
                   </p>
                   <h2 className="font-semibold text-2xl">{row.trade_name || row.name}</h2>
-                  {row.cuisine_type ? <p className="text-sm text-amber-400">{row.cuisine_type}</p> : null}
+                  {row.cuisine_type ? <p className="text-sm text-amber-500 font-medium">{row.cuisine_type}</p> : null}
                 </div>
+                <p className="text-sm text-ink-muted flex items-start gap-1.5">
+                  <MapPin className="w-4 h-4 text-accent shrink-0 mt-0.5" />
+                  <span>{row.address || 'Adresse non renseignée'}</span>
+                </p>
+                <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold text-ink-muted">
+                  {row.seats ? (
+                    <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" /> {row.seats} places</span>
+                  ) : null}
+                  {row.takeaway ? (
+                    <span className="inline-flex items-center gap-1"><ShoppingBag className="w-3.5 h-3.5" /> À emporter</span>
+                  ) : null}
+                  {row.delivery ? (
+                    <span className="inline-flex items-center gap-1"><Truck className="w-3.5 h-3.5" /> Livraison</span>
+                  ) : null}
+                  {row.opening_hours && !Object.keys(row.opening_hours_structured || {}).length ? (
+                    <span className="inline-flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> {row.opening_hours}</span>
+                  ) : null}
+                </p>
               </div>
-              <p className="text-sm text-ink-muted flex items-start gap-1.5">
-                <MapPin className="w-4 h-4 text-accent shrink-0 mt-0.5" />
-                <span>{row.address || 'Adresse non renseignée'}</span>
-              </p>
             </Link>
           ))}
         </div>

@@ -80,3 +80,4 @@ Je ne conseillerais pas de devenir « une autre place de marché ». Une proposi
 7. Préparer expansion régionale.
 
 La priorité absolue est de rendre les fonctionnalités actuelles fiables avant d’ajouter davantage de secteurs. L’architecture technique que vous avez déjà permet cette évolution sans repartir de zéro.
+ pourquoi je ne vois pas la categorie "Restaurant&Cafes" du cote publique..?

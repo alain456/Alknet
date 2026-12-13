@@ -7,6 +7,7 @@ function bustRestaurantCaches() {
   invalidateApiCache('restaurant/public/venues');
   invalidateApiCache('restaurant/menu');
   invalidateApiCache('restaurant/bookings');
+  invalidateApiCache('restaurant/orders');
   invalidateApiCache('restaurant/dashboard');
 }
 
@@ -62,6 +63,33 @@ const restaurantService = {
   },
   publicVenue: (id) => api.get(`${base}/public/venues/${id}/`, { noCache: true }),
   publicBook: (id, data) => api.post(`${base}/public/venues/${id}/book/`, data),
+  publicCreateOrder: (id, data) => api.post(`${base}/public/venues/${id}/orders/`, data),
+  publicPayOrder: (id, data) => api.post(`${base}/public/orders/${id}/pay/`, data),
+  publicConfirmOrderPayment: (id, data = {}) => api.post(`${base}/public/orders/${id}/confirm-payment/`, data),
+  orders: (status = '') => {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return api.get(`${base}/orders/${qs}`, { auth: true, noCache: true });
+  },
+  confirmOrder: async (id, data = {}) => {
+    const updated = await api.post(`${base}/orders/${id}/confirm/`, data, { auth: true });
+    bustRestaurantCaches();
+    return updated;
+  },
+  refuseOrder: async (id, data = {}) => {
+    const updated = await api.post(`${base}/orders/${id}/refuse/`, data, { auth: true });
+    bustRestaurantCaches();
+    return updated;
+  },
+  cancelOrder: async (id, data = {}) => {
+    const updated = await api.post(`${base}/orders/${id}/cancel/`, data, { auth: true });
+    bustRestaurantCaches();
+    return updated;
+  },
+  fulfillOrder: async (id, data = {}) => {
+    const updated = await api.post(`${base}/orders/${id}/fulfill/`, data, { auth: true });
+    bustRestaurantCaches();
+    return updated;
+  },
 };
 
 export function listOf(data) {

@@ -86,6 +86,19 @@ class HotelBookingThrottle(SimpleRateThrottle):
         return self.cache_format % {'scope': self.scope, 'ident': ident}
 
 
+class RestaurantBookingThrottle(SimpleRateThrottle):
+    """Throttle strict pour les endpoints publics restaurant
+    (réservation de table, commande en ligne) : anti-spam créations/emails."""
+    scope = 'restaurant_booking'
+
+    def get_cache_key(self, request, view):
+        if request.user and request.user.is_authenticated:
+            ident = f'user-{request.user.id}'
+        else:
+            ident = self.get_ident(request)
+        return self.cache_format % {'scope': self.scope, 'ident': ident}
+
+
 class UserRoleBasedThrottle(UserRateThrottle):
     """Throttle basé sur le rôle de l'utilisateur."""
 
